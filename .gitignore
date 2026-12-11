@@ -1,0 +1,14 @@
+runs/
+data/raw/
+data/tickets.jsonl
+data/sets/
+.venv/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
