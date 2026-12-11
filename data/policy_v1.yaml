@@ -1,0 +1,11 @@
+version: 1
+areas:                          # area -> Bugzilla components (Firefox product)
+  bookmarks-history: {components: [Bookmarks & History]}
+  sync:              {components: [Sync, Migration]}
+  address-bar:       {components: [Address Bar, Search]}
+  ui-chrome:         {components: [Tabbed Browser, Toolbars and Customization, Menus, Theme, New Tab Page, Keyboard Navigation]}
+  settings-privacy:  {components: [Settings UI, Private Browsing, Site Permissions, Security]}
+  pdf-files:         {components: [PDF Viewer, File Handling, Downloads Panel]}
+  system:            {components: [Installer, Shell Integration, Session Restore]}
+  general:           {components: [General]}
+severity_to_priority: {S1: P1, blocker: P1, critical: P1, S2: P1, major: P1, normal: P2, S3: P2, S4: P3, minor: P3, trivial: P3, enhancement: P3, "--": P3, N/A: P3, "*": P3}

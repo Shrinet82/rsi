@@ -1,0 +1,18 @@
+version: 1
+areas:
+  bookmarks-history: {owner: dev, description: "Issues like Bookmarks & History"}
+  sync:              {owner: ben, description: "Issues like Migration, Sync"}
+  address-bar:       {owner: chi, description: "Issues like Address Bar, Search"}
+  ui-chrome:         {owner: eve, description: "Issues like Keyboard Navigation, Menus"}
+  settings-privacy:  {owner: ben, description: "Issues like Private Browsing, Security"}
+  pdf-files:         {owner: dev, description: "Issues like Downloads Panel, File Handling"}
+  system:            {owner: chi, description: "Issues like Installer, Session Restore"}
+  general:           {owner: ana, description: "Issues like General"}
+people:
+  ana: {role: lead,   rank: 4}
+  ben: {role: senior, rank: 3}
+  chi: {role: senior, rank: 3}
+  dev: {role: mid,    rank: 2}
+  eve: {role: mid,    rank: 2}
+  fay: {role: junior, rank: 1}
+priorities: [P1, P2, P3]
