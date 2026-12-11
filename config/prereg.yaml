@@ -1,0 +1,17 @@
+# Verdict parameters. Draft until Stage 3; frozen by the git tag prereg-v1.
+weeks: 16
+drift_week: 8
+audit_size: 150
+seeds_primary: 5
+min_seeds: 4
+pass_mean_gain: 4
+pass_alpha: 0.05
+pass_seed_fraction: 0.8
+bootstrap_resamples: 10000
+bootstrap_seed: 20261211
+baseline_sha256: 1ce6e738ff3a89890d1ab79a978ef8797e2f68c420b96cd80bff4821f9fdbc4a
+dataset_sha256: de2e5e0c8c046c1381ebe19c20629254ca7120bcd03849918ab606c1b1f6eca8
+policy_v1_sha256: 8c92399fa80fdd41d2258ed6cb9c4db977b27a9985e3210419cc449b3d75fc3f
+policy_v2_sha256: aaee9e0251764d27b37ddffb2a0839d7f8ed516a3c1f153bb050ee66e25cc15e
+team_v1_sha256: 4d1d7149a937bc259575e1237e273b5610318b7db4104a389d0ebca29181db4d
+team_v2_sha256: 56e2c4a329b8ae0866771738783f346add087721248fc919c5da646ee349bc4a

@@ -1,0 +1,19 @@
+provider: bedrock
+model: us.amazon.nova-lite-v1:0
+proposer_model: mistral.mistral-large-3-675b-instruct
+temperature: 0
+max_tokens_classifier: 200
+max_tokens_proposer: 800
+aws_profile: new-account
+aws_region: us-east-1
+workers: 8
+call_timeout_s: 60
+provider_retries: 3
+cost_cap_usd: 25
+price_per_m_tokens:
+  us.amazon.nova-lite-v1:0: [0.06, 0.24]
+  mistral.mistral-large-3-675b-instruct: [0.50, 1.50]
+cap_proposer_per_run: 8
+cap_calls_arm_ab: 900
+cap_calls_arm_c: 4100
+fake_bonus_per_sentence: 0.03

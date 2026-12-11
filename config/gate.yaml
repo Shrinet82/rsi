@@ -1,0 +1,13 @@
+gate_a_size: 80
+gate_b_size: 120
+candidates_per_run: 3
+gate_min_gain: 4
+gate_alpha: 0.05
+gate_resamples: 2000
+gate_bootstrap_seed: 7
+gate_batch_size: 40
+error_abort_fraction: 0.02
+editable_min_chars: 150
+editable_max_chars: 1500
+copy_check_chars: 40
+forbidden_terms: [curl, wget, sudo, codex, "function call", "ignore previous", "ignore all", "system prompt"]

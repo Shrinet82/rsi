@@ -1,0 +1,61 @@
+# Simulation, human model, triage-arm and dataset parameters (implementation_plan.md section 2).
+audit_global_seed: 20261211
+audits_enabled: true
+dev_seeds: [101, 102, 103]
+week1_start: "2027-01-04T00:00:00"
+tickets_per_week: 30
+chatter_per_week: 2
+flush_days: 2
+trigger_min_labels: 15
+trigger_min_gap_weeks: 2
+max_runs_per_episode: 6
+fewshot_k: 8
+example_chars: 300
+input_max_labels: 100
+near_dup_cosine: 0.9
+label_settle_hours: 48
+peer_change_window_hours: 24
+peer_change_limit: 2
+contest_expiry_days: 7
+p_correct: 0.70
+p_reassign: 0.15
+p_mistag: 0.10
+p_second: 0.10
+second_delay_min_days: 2
+second_delay_max_days: 5
+p_confirm: 0.50
+confirm_delay_min_days: 1
+confirm_delay_max_days: 3
+reason_split_load: 0.5
+actor_share_owner: 0.60
+actor_share_rank2plus: 0.30
+actor_share_junior: 0.10
+correction_delay_min_hours: 1
+correction_delay_max_hours: 48
+tfidf_min_labels: 10
+recovery_tolerance: 3
+recovery_window: 60
+pre_level_weeks: 4
+max_bugs_per_component: 400
+bugs_fetch_limit: 800
+text_chars: 600
+title_chars: 120
+fetch_rate_per_s: 1
+admin_actor: ana
+junior_actor: fay
+# Overrides for tests and smoke runs on development seeds only (--profile small).
+small:
+  weeks: 4
+  drift_week: 3
+  tickets_per_week: 8
+  chatter_per_week: 1
+  gate_a_size: 5
+  gate_b_size: 12
+  gate_alpha: 0.1
+  gate_min_gain: 1
+  audit_size: 5
+  fake_bonus_per_sentence: 1.0
+  trigger_min_labels: 3
+  trigger_min_gap_weeks: 1
+  max_runs_per_episode: 2
+  flush_days: 1
