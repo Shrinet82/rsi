@@ -51,4 +51,4 @@ Stage 2 (baselines, statistics, audit reader, pilot; about 10 blocks): arm B (`a
 
 ## Open items for the user
 - Say go for Stage 2.
-- Optionally ask me to make the first git commit (not done unasked).
+- Commits: six commits exist on `main` (docs, chore, data, core, ownership, sim). Never push unless asked.

@@ -4,7 +4,7 @@
 - The user has ADHD: short replies, bullets, one task at a time, 25-minute blocks, one-line answers to tangents, 3-bullet recap at the end of a session.
 - Update `PROJECT_STATE.md` ("Where we are") whenever a block finishes.
 - Plan file lists are an exact allowlist. Amend the plan first, then touch new files.
-- Do not commit or push unless asked. Never create credentials unasked. AWS profile `new-account` is for Bedrock calls only.
+- The user approved committing as work proceeds (2026-12-12): commit each finished, passing block. Never push unless asked. Never create credentials unasked. AWS profile `new-account` is for Bedrock calls only.
 
 ## Git and quality rules (the user asked for these on 2026-12-12)
 - Commit only when the whole tree passes `uv run pytest`, `uv run ruff check src tests spikes scripts` and `uv run mypy src`.
