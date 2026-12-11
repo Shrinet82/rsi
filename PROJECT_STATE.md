@@ -1,6 +1,6 @@
 # PROJECT STATE (read this first, update it at the end of every work block)
 
-Last updated: 2026-12-12, end of Stage 1.
+Last updated: 2026-12-12, end of Stage 2.
 
 ## One-line goal
 A ticket-triage bot that rewrites its own prompt from human corrections, plus an honest experiment that tests whether that works. Simulator only. Code name "RSI"; this build is **not** recursive.
@@ -46,9 +46,12 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Code layout: `src/rsi/{config,interfaces,db,kill}.py`, `ownership/`, `sim/`, `providers/`, `triage/`, `promoter/promote.py`; configs in `config/`; tests in `tests/stage0`, `tests/stage1`.
 - Run: `uv run python -m rsi.sim.runner --experiment-id X --arms A --seeds 101 --profile small --dataset tests/fixtures/tickets_small.jsonl --provider fake|bedrock` (add `--reset` to rerun).
 
+- **Stage 2 is DONE** (2026-12-12): arms B and D, `experiment/{stats,metrics,audit_reader,report}.py`, runner step 7 with the audit ledger, 176 tests, ruff and mypy clean. Pilot (real Bedrock, dev seed 101, 8 weeks): A 32.1%, B 32.9%, D 9.2% stream joint accuracy; cost $0.025; details and caveats in `docs/PILOTS.md`. Q6 passes narrowly (A pre-drift 30.0% vs bound 29.6%).
+- Label yield is about 12 per week (baseline accuracy 0.32, not 0.55), so the 2-week gap limits attempts; cap of 6 will bind.
+
 ## Next
-Stage 2 (baselines, statistics, audit reader, pilot; about 10 blocks): arm B (`arms/few_shot.py`), arm D (`arms/tfidf_ref.py`), `experiment/stats.py`, `metrics.py`, `audit_reader.py`, `report.py`, runner step 7 audits, pilot on dev seed 101 (about 510 calls). First quick win: `experiment/stats.py` (the bootstrap) with its tests. Do not start until the user says go.
+Stage 3 (the loop, power test, headline code, freeze; about 25 blocks): `optimizer/propose.py`, `promoter/{assemble,checks,gate}.py` plus pointer move in `promote.py`, `experiment/headline.py`, proposer templates, `data/adversarial_tickets.jsonl`, freeze guard and arm C in the runner, power test, pilot on 3 dev seeds, then tag `prereg-v1`. First quick win: `promoter/checks.py` (candidate checks) with tests. Do not start until the user says go.
 
 ## Open items for the user
-- Say go for Stage 2.
+- Say go for Stage 3.
 - Commits: six commits exist on `main` (docs, chore, data, core, ownership, sim). Never push unless asked.
