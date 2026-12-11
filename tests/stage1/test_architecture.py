@@ -52,6 +52,12 @@ def test_only_the_admin_writer_writes_team_yaml():
     assert offending(others, "team.yaml") == []
 
 
+def test_only_the_audit_reader_and_sets_touch_audit_set_files():
+    pat = re.compile(r"sets\[[\"']audit_|audit_(pre|post)\.jsonl|\{k\}\.jsonl")
+    bad = [p.name for p in py_files() if p.name not in ("audit_reader.py", "sets.py") and pat.search(p.read_text())]
+    assert bad == []
+
+
 def test_only_the_promoter_writes_bundles_and_active():
     others = [p for p in py_files() if p.name != "promote.py"]
     assert offending(others, "ACTIVE") == [] and offending(others, "bundles") == []

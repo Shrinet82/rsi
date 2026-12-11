@@ -15,7 +15,7 @@ def score_item(
     cl: Classification,
     kind: str,
     set_name: str,
-    prompt_ref: str,
+    prompt_ref: str | None,
     message_id: str,
     policy_version: int,
     sim_time: str,
@@ -23,7 +23,7 @@ def score_item(
     pred_owner: str | None = None,
 ) -> ScoreRow:
     row = ScoreRow(
-        kind=kind, set_name=set_name, prompt_ref=prompt_ref, message_id=message_id, policy_version=policy_version,
+        kind=kind, set_name=set_name, prompt_ref=prompt_ref or cl.prompt_ref, message_id=message_id, policy_version=policy_version,
         is_chatter=int(truth.is_chatter), sim_time=sim_time, run_id=run_id, needs_human=int(cl.needs_human),
         truth_area=truth.area, truth_priority=truth.priority, truth_owner=truth.owner,
         pred_is_ticket=None if cl.is_ticket is None else int(cl.is_ticket),
@@ -46,7 +46,7 @@ def score_set(
     items: list[dict],
     kind: str,
     set_name: str,
-    prompt_ref: str,
+    prompt_ref: str | None,
     run_id: str | None,
     context: ClassifyContext,
     truth_fn: Callable[[dict], Truth],

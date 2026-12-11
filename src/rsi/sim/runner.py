@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import json
 import shutil
 import sqlite3
 import subprocess
@@ -15,9 +16,12 @@ from pathlib import Path
 from rsi.config import REPO_ROOT, Config, load_config
 from rsi.db import Tx, init_calls_db, init_episode_db, insert, insert_scores
 from rsi.interfaces import (
-    BudgetExceeded, ClassifyContext, InboundMessage, KillRefused, PromptSpec, ProviderError, ProviderPaused,
+    BudgetExceeded, Classifier, ScoringAborted, ClassifyContext, InboundMessage, KillRefused, PromptSpec, ProviderError, ProviderPaused,
     Truth, fmt_time, parse_time,
 )
+from rsi.arms.few_shot import make_arm_b
+from rsi.arms.tfidf_ref import TfidfClassifier
+from rsi.experiment.audit_reader import AuditReader
 from rsi.ownership import admin, authority, labels
 from rsi.ownership.team import Team, TeamHistory, load_team
 from rsi.promoter import promote
@@ -32,7 +36,7 @@ from rsi.sim.tickets import dataset_hash, load_chatter, load_dataset
 from rsi.triage.core import LLMClassifier
 from rsi.triage.service import TriageService
 
-SUPPORTED_ARMS = ("A",)
+SUPPORTED_ARMS = ("A", "B", "D")
 
 
 class Oracle:
@@ -69,6 +73,8 @@ class Arm:
     chat: SimChat
     service: TriageService
     team: Team
+    classifier: Any = None
+    labels_today: list = field(default_factory=list)
     heap: list = field(default_factory=list)
     seq: int = 0
 
@@ -87,6 +93,12 @@ class Runner:
         self.drift_time = fmt_time(parse_time(cfg.week1_start) + timedelta(days=7 * (cfg.drift_week - 1)))
 
     # ---- setup ---------------------------------------------------------------------------------------
+    def _ledger_has(self, arm: str, seed: int) -> bool:
+        ledger = self.repo / "runs" / "audit_ledger.jsonl"
+        if not ledger.exists():
+            return False
+        return any(json.loads(x)["arm"] == arm and json.loads(x)["seed"] == seed for x in ledger.read_text().splitlines() if x.strip())
+
     def _git_commit(self) -> str | None:
         try:
             return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True, check=True).stdout.strip()
@@ -98,6 +110,8 @@ class Runner:
         episode_id = f"{self.experiment_id}_{name}_{seed}"
         root = self.out / f"{name}_{seed}"
         if root.exists() and self.reset:
+            if 1 <= seed <= cfg.seeds_primary and self._ledger_has(name, seed):
+                raise PermissionError(f"{root} has a completed audit read in the ledger and cannot be reset")
             shutil.rmtree(root)
         fresh = not root.exists()
         if not fresh and not self.resume:
@@ -109,17 +123,25 @@ class Runner:
             with Tx(conn):
                 admin.init_team(root, self.repo / "data" / "team_v1.yaml", conn, cfg.admin_actor, cfg.week1_start)
                 promote.init_bundle(root, self.repo / "prompts" / "baseline.md", conn, cfg.week1_start)
-                ident = provider.identity(_probe_request(episode_id))
+                ident = {"model": "tfidf", "provider_version": "scikit-learn"} if name == "D" else provider.identity(_probe_request(episode_id))
                 insert(conn, "episodes", episode_id=episode_id, experiment_id=self.experiment_id, arm=name, seed=seed,
                        status="running", sim_position=None, dataset_hash=dhash, git_commit=self._git_commit(),
                        model=ident["model"], provider_version=ident["provider_version"])
         else:
             conn.execute("UPDATE episodes SET status='running' WHERE episode_id=?", (episode_id,))
         chat = SimChat()
-        text = promote.prompt_text(root)
-        clf = LLMClassifier(provider, PromptSpec(promote.read_active(root), text), cfg.example_chars)
+        spec = PromptSpec(promote.read_active(root), promote.prompt_text(root))
+        clf: Classifier
+        if name == "A":
+            clf = LLMClassifier(provider, spec, cfg.example_chars)
+        elif name == "B":
+            clf = make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars)
+        else:
+            clf = TfidfClassifier(cfg.week1_start, cfg.tfidf_min_labels)
         service = TriageService(conn, clf, chat, cfg.workers if "workers" in cfg else 8)
-        return Arm(name, seed, episode_id, root, conn, chat, service, load_team(root / "team.yaml"))
+        arm = Arm(name, seed, episode_id, root, conn, chat, service, load_team(root / "team.yaml"))
+        arm.classifier = clf
+        return arm
 
     # ---- one seed ------------------------------------------------------------------------------------
     def run_seed(self, seed: int, arms: list[str]) -> dict:
@@ -151,6 +173,10 @@ class Runner:
         provider = CachedProvider(raw, calls_conn, budget)  # type: ignore[arg-type]
         human = Human(cfg, history, seed)
         runtimes = [self._make_arm(a, seed, provider, history, dhash) for a in arms]
+        ledger = self.repo / "runs" / "audit_ledger.jsonl"
+        readers = {a.name: AuditReader(cfg, bundle, policy, ledger, self.experiment_id, a.name, seed) for a in runtimes}
+        for item, when in next(iter(readers.values())).oracle_items():
+            oracle.register(item["text"], {"component": item["component"], "severity": item["severity"]}, when)
         for arm in runtimes:
             self._rebuild_pending(arm, human, history, policy, stream)
         by_day: dict[int, list] = {}
@@ -164,11 +190,11 @@ class Runner:
                 for arm in runtimes:
                     done = arm.conn.execute("SELECT sim_position FROM episodes WHERE episode_id=?", (arm.episode_id,)).fetchone()[0]
                     day_date = fmt_time(start + timedelta(days=d))[:10]
-                    if done is not None and day_date <= done:
-                        continue
-                    self._process_day(arm, provider, human, history, policy, d, by_day.get(d, []), start)
+                    if done is None or day_date > done:
+                        self._process_day(arm, provider, human, history, policy, d, by_day.get(d, []), start)
+                    self._audit(arm, readers[arm.name], d)
             status = "done"
-        except ProviderPaused:
+        except (ProviderPaused, ScoringAborted):
             status = "paused"
         except (BudgetExceeded, ProviderError, KillRefused):
             status = "failed"
@@ -196,8 +222,10 @@ class Runner:
             by_id = {i.message_id: i for i in items}
             team = arm.team
 
+            arm.labels_today = labels.current_labels(conn, team)
+
             def ctx_for(m: InboundMessage) -> ClassifyContext:
-                return ClassifyContext(m.sim_time, team, team.version, arm.episode_id)
+                return ClassifyContext(m.sim_time, team, team.version, arm.episode_id, labels_view=lambda: arm.labels_today)
 
             for m, cl in arm.service.process_batch(msgs, ctx_for):
                 it = by_id[m.message_id]
@@ -224,6 +252,18 @@ class Runner:
             labels.derive_labels(conn, history, day_end, cfg.label_settle_hours)
             provider.flush_counters(conn, arm.episode_id)
             conn.execute("UPDATE episodes SET sim_position=? WHERE episode_id=?", (day_date, arm.episode_id))
+
+    def _audit(self, arm: Arm, reader: AuditReader, d: int) -> None:
+        """Step 7: read the audit sets scheduled for the end of this day (each in its own transactions)."""
+        if not self.cfg.audits_enabled:
+            return
+        current = labels.current_labels(arm.conn, arm.team)
+        workers = self.cfg.workers if "workers" in self.cfg else 8
+
+        def context_for(end: str) -> ClassifyContext:
+            return ClassifyContext(end, arm.team, arm.team.version, arm.episode_id, caller="audit", labels_view=lambda: current)
+
+        reader.run_due(arm.conn, d, arm.classifier, context_for, workers)
 
     def _apply_event(self, arm: Arm, pe: PlannedEvent, human: Human, history: TeamHistory) -> None:
         cfg, conn, ev = self.cfg, arm.conn, pe.event

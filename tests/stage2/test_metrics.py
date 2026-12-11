@@ -85,3 +85,21 @@ def test_recovery_without_pre_data_is_undefined(tmp_path):
     assert m.recovery(rows, "2027-02-22T00:00:00", "2027-01-04T00:00:00", 4, 60, 3).pre_level is None
 
 
+
+
+def test_report_summarises_a_real_small_run(tmp_path):
+    from rsi.config import REPO_ROOT, load_config
+    from rsi.experiment.report import main, render
+    from rsi.sim.runner import Runner
+
+    for n in ("team_v1.yaml", "team_v2.yaml", "policy_v1.yaml", "policy_v2.yaml", "chatter.txt"):
+        (tmp_path / "data").mkdir(exist_ok=True)
+        (tmp_path / "data" / n).write_bytes((REPO_ROOT / "data" / n).read_bytes())
+    (tmp_path / "prompts").mkdir(exist_ok=True)
+    (tmp_path / "prompts" / "baseline.md").write_bytes((REPO_ROOT / "prompts" / "baseline.md").read_bytes())
+    cfg = load_config(profile="small")
+    Runner(cfg, "r", "fake", REPO_ROOT / "tests/fixtures/tickets_small.jsonl", 0.55, root=tmp_path).run_seed(101, ["A", "D"])
+    text = render(tmp_path / "runs" / "r", cfg)
+    rows = [x for x in text.splitlines() if x.startswith("| A") or x.startswith("| D")]
+    assert len(rows) == 2 and "done" in rows[0] and "n/a" in rows[1]  # arm D has no chatter false-positive rate
+    assert main(["--experiment-id", "r", "--root", str(tmp_path), "--profile", "small"]) == 0
