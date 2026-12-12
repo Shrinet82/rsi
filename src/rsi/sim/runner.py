@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import heapq
 import json
 import shutil
@@ -457,6 +458,44 @@ class Runner:
                 arm.push(conf)
 
 
+HASHED_FILES = {
+    "baseline_sha256": "prompts/baseline.md", "dataset_sha256": "data/tickets.jsonl", "policy_v1_sha256": "data/policy_v1.yaml",
+    "policy_v2_sha256": "data/policy_v2.yaml", "team_v1_sha256": "data/team_v1.yaml", "team_v2_sha256": "data/team_v2.yaml",
+}
+
+
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str], seeds: list[int]) -> None:
+    """Primary seeds run only as `headline`, with a real provider, no override flags, from the clean tagged tree whose
+    frozen data files still match the hashes in config/prereg.yaml. Raises FreezeError listing every problem."""
+    cfg = load_config(repo)
+    if not any(1 <= s <= cfg.seeds_primary for s in seeds):
+        return
+    problems: list[str] = []
+    if experiment_id != "headline":
+        problems.append("primary seeds need --experiment-id headline")
+    if provider == "fake":
+        problems.append("primary seeds need a real provider")
+    if flags:
+        problems.append("override flags are refused for primary seeds: " + ", ".join(flags))
+    code, tag = _git(repo, "describe", "--exact-match", "--tags", "HEAD")
+    if code != 0 or tag != FREEZE_TAG:
+        problems.append(f"HEAD is not the tag {FREEZE_TAG}")
+    code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
+    if code != 0 or dirty:
+        problems.append("the working tree has tracked changes")
+    for key, rel in HASHED_FILES.items():
+        p = repo / rel
+        if not p.exists() or hashlib.sha256(p.read_bytes()).hexdigest() != cfg.get(key):
+            problems.append(f"{rel} does not match {key} in config/prereg.yaml")
+    if problems:
+        raise FreezeError("; ".join(problems))
+
+
 def _probe_request(episode_id: str):
     from rsi.interfaces import ModelRequest
 
@@ -474,6 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--profile")
     ap.add_argument("--dataset", default=str(REPO_ROOT / "data" / "tickets.jsonl"))
     ap.add_argument("--fake-accuracy", type=float, default=0.55)
+    ap.add_argument("--inject-adversarial", action="store_true")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--reset", action="store_true")
     ap.add_argument("--set", action="append", default=[], dest="overrides")
@@ -483,10 +523,21 @@ def main(argv: list[str] | None = None) -> int:
         if x not in SUPPORTED_ARMS:
             print(f"arm {x} is not available in this stage", file=sys.stderr)
             return 2
+    seeds = [int(x) for x in a.seeds.split(",")]
+    flags = [name for name, given in (
+        ("--profile", a.profile is not None), ("--weeks", a.weeks is not None), ("--drift-week", a.drift_week is not None),
+        ("--set", bool(a.overrides)), ("--dataset", a.dataset != str(REPO_ROOT / "data" / "tickets.jsonl")),
+        ("--fake-accuracy", a.fake_accuracy != 0.55), ("--inject-adversarial", a.inject_adversarial), ("--reset", a.reset)) if given]
+    try:
+        check_freeze(REPO_ROOT, a.experiment_id, a.provider, flags, seeds)
+    except FreezeError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 3
     cfg = load_config(profile=a.profile, weeks=a.weeks, drift_week=a.drift_week, overrides=a.overrides)
-    runner = Runner(cfg, a.experiment_id, a.provider, Path(a.dataset), a.fake_accuracy, resume=a.resume, reset=a.reset)
+    runner = Runner(cfg, a.experiment_id, a.provider, Path(a.dataset), a.fake_accuracy, resume=a.resume, reset=a.reset,
+                    inject_adversarial=a.inject_adversarial)
     code = 0
-    for s in [int(x) for x in a.seeds.split(",")]:
+    for s in seeds:
         res = runner.run_seed(s, arms)
         print(f"seed {s}: {res['status']}")
         code = code or (0 if res["status"] == "done" else 1)

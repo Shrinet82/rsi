@@ -103,3 +103,29 @@ def test_report_summarises_a_real_small_run(tmp_path):
     rows = [x for x in text.splitlines() if x.startswith("| A") or x.startswith("| D")]
     assert len(rows) == 2 and "done" in rows[0] and "n/a" in rows[1]  # arm D has no chatter false-positive rate
     assert main(["--experiment-id", "r", "--root", str(tmp_path), "--profile", "small"]) == 0
+
+
+def test_changed_sentences_shows_added_and_removed_text():
+    from rsi.config import REPO_ROOT
+    from rsi.experiment.report import changed_sentences
+    from rsi.promoter.assemble import assemble
+
+    base = (REPO_ROOT / "prompts/baseline.md").read_text()
+    child = assemble(base, "Keep this first sentence. Add this new one.")
+    parent = assemble(base, "Keep this first sentence. Drop this old one.")
+    assert changed_sentences(parent, child) == (["Add this new one."], ["Drop this old one."])
+
+
+def test_report_lists_promotions_for_arm_c(tmp_path):
+    from rsi.config import REPO_ROOT, load_config
+    from rsi.experiment.report import render
+    from rsi.sim.runner import Runner
+
+    for rel in ("data/team_v1.yaml", "data/team_v2.yaml", "data/policy_v1.yaml", "data/policy_v2.yaml", "data/chatter.txt",
+                "prompts/baseline.md", "prompts/templates/proposer_summarize.md", "prompts/templates/proposer_rewrite.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes((REPO_ROOT / rel).read_bytes())
+    cfg = load_config(profile="small", overrides={"trigger_min_labels": 5, "trigger_min_gap_weeks": 1})
+    Runner(cfg, "r", "fake", REPO_ROOT / "tests/fixtures/tickets_small.jsonl", 0.55, root=tmp_path).run_seed(101, ["C"])
+    text = render(tmp_path / "runs" / "r", cfg)
+    assert "## Promotions" in text and "bundle 0002" in text and "+ " in text

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
 from datetime import timedelta
@@ -10,6 +11,8 @@ from pathlib import Path
 from rsi.config import REPO_ROOT, Config, load_config
 from rsi.experiment import metrics as m
 from rsi.interfaces import fmt_time, parse_time
+from rsi.promoter.checks import sentences
+from rsi.triage.prompt import editable_region
 
 
 def _pct(x: float | None) -> str:
@@ -36,6 +39,29 @@ def episode_summary(conn: sqlite3.Connection, cfg: Config) -> dict:
     }
 
 
+def changed_sentences(parent_prompt: str, child_prompt: str) -> tuple[list[str], list[str]]:
+    """(added, removed) sentences of the editable region, so a human can read exactly what a promotion changed."""
+    old, new = sentences(editable_region(parent_prompt)), sentences(editable_region(child_prompt))
+    return [s for s in new if s not in old], [s for s in old if s not in new]
+
+
+def promotions_section(experiment_dir: Path) -> str:
+    """One block per promoted bundle of every arm C episode: the gate numbers and the changed sentences."""
+    out: list[str] = []
+    for root in sorted(experiment_dir.glob("C_*")):
+        bundles = root / "prompts" / "bundles"
+        for meta_file in sorted(bundles.glob("*/meta.json")):
+            meta = json.loads(meta_file.read_text())
+            if not meta.get("parent"):
+                continue
+            added, removed = changed_sentences((bundles / meta["parent"] / "prompt.md").read_text(), (meta_file.parent / "prompt.md").read_text())
+            gb = meta.get("gate_b", {})
+            out.append(f"### {root.name} bundle {meta['bundle_id']} (from {meta['parent']}, candidate {meta['candidate_id']}, {meta.get('variant')})")
+            out.append(f"gate B: {gb.get('incumbent')} -> {gb.get('candidate')}, gain {gb.get('gain')} points, p {gb.get('p')}")
+            out += [f"+ {s}" for s in added] + [f"- {s}" for s in removed]
+    return "\n".join(out)
+
+
 def render(experiment_dir: Path, cfg: Config) -> str:
     rows = []
     for db in sorted(experiment_dir.glob("*_*/rsi.db")):
@@ -51,7 +77,8 @@ def render(experiment_dir: Path, cfg: Config) -> str:
             f"| {r['arm']} | {r['seed']} | {r['status']} | {_pct(r['stream_joint'])} | {_pct(r['pre_joint'])} | {_pct(r['post_joint'])} | "
             f"{_pct(r['area'])} | {_pct(r['priority'])} | {_pct(r['owner'])} | {_pct(r['chatter_fp'])} | {_pct(r['audit_pre'])} | "
             f"{_pct(r['audit_post'])} | {r['labels']} | {sum(r['promotions'].values())} | {r['requests']} | {r['calls']} | {rec} |")
-    return "\n".join(lines)
+    promos = promotions_section(experiment_dir)
+    return "\n".join(lines) + (f"\n\n## Promotions\n\n{promos}" if promos else "")
 
 
 def main(argv: list[str] | None = None) -> int:
