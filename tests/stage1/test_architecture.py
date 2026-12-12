@@ -15,6 +15,8 @@ def imports(path):
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             out |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom) and n.module == "rsi":
+            out |= {f"rsi.{a.name}" for a in n.names}  # `from rsi import kill` imports rsi.kill
         elif isinstance(n, ast.ImportFrom) and n.module:
             out.add(n.module)
     return out
@@ -32,7 +34,7 @@ def test_optimizer_imports_only_stdlib_interfaces_and_kill():
     for p in py_files("optimizer"):  # passes while the package does not exist yet
         for m in imports(p):
             top = m.split(".")[0]
-            assert top in sys.stdlib_module_names or m in allowed or top == "rsi" and m in allowed, (p, m)
+            assert top in sys.stdlib_module_names or m in allowed, (p, m)
 
 
 WRITE = re.compile(r"write_text|write_bytes|copyfile|shutil\.copy|open\([^)]*[\"']w|os\.replace|rename\(")
