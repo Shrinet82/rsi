@@ -9,6 +9,11 @@ pass_alpha: 0.05
 pass_seed_fraction: 0.8
 bootstrap_resamples: 10000
 bootstrap_seed: 20261211
+# Stage 3 pilot results (development seeds 101 to 103, headline geometry, arm C = arm B + rewriting; docs/PILOTS.md)
+pilot_diff_vs_a_points: [16.0, 4.0, 2.7]
+pilot_diff_vs_b_points: [0.0, -3.3, 0.0]
+pilot_pass_probability: 0.0
+pilot_statement: "Before the freeze the pilot gave a simulated pass probability of 0.0: arm C tracked arm B (C minus B 0.0, -3.3, 0.0 points). The experiment is expected to end in a fail; a fail is a valid result, and the primary seeds were run unchanged from the frozen repository."
 baseline_sha256: 1ce6e738ff3a89890d1ab79a978ef8797e2f68c420b96cd80bff4821f9fdbc4a
 dataset_sha256: de2e5e0c8c046c1381ebe19c20629254ca7120bcd03849918ab606c1b1f6eca8
 policy_v1_sha256: 8c92399fa80fdd41d2258ed6cb9c4db977b27a9985e3210419cc449b3d75fc3f

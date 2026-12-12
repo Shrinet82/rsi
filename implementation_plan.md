@@ -1,7 +1,7 @@
 # Implementation Plan: Gated Self-Improvement Loop
 
 *   **Companion to:** `design.md` (Draft 4). The Pass Rule, trust boundaries, seniority rule, writer table and daily order are defined there; every other number and name is authoritative here. The verdict parameters are owned by `config/prereg.yaml`.
-*   **Status:** Draft 5. Stages 0 to 2 are built (see `docs/STAGE0.md`, `docs/STAGE1.md`, `docs/PILOTS.md`). Paths are relative to the repository root, created with `git init` in Stage 0.
+*   **Status:** Draft 5. Stages 0 to 3 are built and frozen at `prereg-v1` (see `docs/STAGE0.md`, `docs/STAGE1.md`, `docs/PILOTS.md`). Paths are relative to the repository root, created with `git init` in Stage 0.
 
 ## 1. Build rules
 
