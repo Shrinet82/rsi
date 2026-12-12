@@ -117,4 +117,4 @@ def test_two_arms_of_one_seed_share_identical_requests(make, tmp_path):
 
 def test_episode_cap_depends_on_arm():
     b = CallBudget.from_config(load_config())
-    assert b.episode_cap("e_A_1") == 900 and b.episode_cap("e_B_1") == 900 and b.episode_cap("e_C_1") == 4100
+    assert b.episode_cap("e_A_1") == 900 and b.episode_cap("e_B_1") == 900 and b.episode_cap("e_C_1") == 4500

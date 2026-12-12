@@ -49,7 +49,11 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - **Stage 2 is DONE** (2026-12-12): arms B and D, `experiment/{stats,metrics,audit_reader,report}.py`, runner step 7 with the audit ledger, 176 tests, ruff and mypy clean. Pilot (real Bedrock, dev seed 101, 8 weeks): A 32.1%, B 32.9%, D 9.2% stream joint accuracy; cost $0.025; details and caveats in `docs/PILOTS.md`. Q6 passes narrowly (A pre-drift 30.0% vs bound 29.6%).
 - Label yield is about 12 per week (baseline accuracy 0.32, not 0.55), so the 2-week gap limits attempts; cap of 6 will bind.
 
-## Next
+## In progress (Stage 3)
+- Built and committed: candidate checks, assemble, gate, pointer move, optimizer + templates, arm C attempts, headline code, freeze guard, report promotions (269 tests). Real small check found and fixed two issues (list replies; identical retries at temperature 0).
+- **Running now:** headline-geometry pilot `pilot3` (dev seeds 101-103, arms A,B,C,D, Bedrock, about 1.5 h, about $1) writing to `runs/pilot3`; log in the session scratchpad. After it: pilot analysis into `docs/PILOTS.md`, adversarial run (`--inject-adversarial`, seed 104, arms A,C), pass probability via `python -m rsi.experiment.headline --runs-dir runs/pilot3 --pilot-seeds 101,102,103`, final `config/prereg.yaml`, commit, tag `prereg-v1`.
+
+## Next (original Stage 3 description)
 Stage 3 (the loop, power test, headline code, freeze; about 25 blocks): `optimizer/propose.py`, `promoter/{assemble,checks,gate}.py` plus pointer move in `promote.py`, `experiment/headline.py`, proposer templates, `data/adversarial_tickets.jsonl`, freeze guard and arm C in the runner, power test, pilot on 3 dev seeds, then tag `prereg-v1`. First quick win: `promoter/checks.py` (candidate checks) with tests. Do not start until the user says go.
 
 ## Open items for the user

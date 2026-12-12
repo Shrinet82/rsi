@@ -98,6 +98,8 @@ def test_a_provider_pause_mid_attempt_interrupts_it_and_the_resume_runs_the_same
     assert row["status"] == "interrupted"
     assert c.execute("SELECT COUNT(*) FROM promotions").fetchone()[0] == 0 and c.execute("SELECT COUNT(*) FROM label_uses").fetchone()[0] == 0
     assert not (repo_root / "runs/e/C_101/quarantine" / row["run_id"]).exists()
+    logged = c.execute("SELECT detail FROM audit_log WHERE action='episode_paused'").fetchone()
+    assert logged is not None and "usage_cap" in logged[0]  # the reason for a pause is recorded
     c.close()
     monkeypatch.setattr(runner_mod, "FakeProvider", BASE)
     assert go(repo_root, resume=True)["status"] == "done"

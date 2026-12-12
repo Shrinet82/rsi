@@ -74,3 +74,18 @@ def test_other_arms_never_attempt(repo_root):
     run(repo_root)
     for arm in "AB":
         assert conn(repo_root, arm).execute("SELECT COUNT(*) FROM improvement_runs").fetchone()[0] == 0
+
+
+def test_arm_c_uses_arm_bs_retrieved_examples_and_arm_a_does_not(repo_root):
+    run(repo_root)
+    with_examples = conn(repo_root).execute("SELECT example_ids FROM decisions WHERE example_ids IS NOT NULL AND example_ids != '[]'").fetchall()
+    assert with_examples and all(isinstance(json.loads(r[0]), list) for r in with_examples)
+    assert conn(repo_root, "A").execute("SELECT COUNT(*) FROM decisions WHERE example_ids IS NOT NULL").fetchone()[0] == 0
+
+
+def test_the_incumbent_is_scored_again_in_every_attempt_under_that_attempts_gate_a_set(repo_root):
+    run(repo_root)
+    c = conn(repo_root)
+    sets_ = {r[0] for r in c.execute("SELECT DISTINCT set_name FROM scores WHERE kind='gate_a' AND prompt_ref='0001'")}
+    assert len(sets_) == c.execute("SELECT COUNT(*) FROM improvement_runs WHERE status IN ('promoted','rejected')").fetchone()[0] >= 1
+    assert all(s.startswith("gate_a_v") and "_r_" in s for s in sets_)

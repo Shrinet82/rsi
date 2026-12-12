@@ -4,7 +4,7 @@ import pytest
 
 from rsi.config import load_config
 from rsi.db import Tx, init_episode_db, insert
-from rsi.experiment.headline import evaluate, main, pass_probability, seeds_needed
+from rsi.experiment.headline import evaluate, main, pass_probability, per_seed_differences, seeds_needed
 
 N = 40  # audit items per seed in these fixtures
 CFG = load_config(overrides={"audit_size": N, "bootstrap_resamples": 2000})
@@ -98,3 +98,13 @@ def test_cli_prints_the_verdict_as_json(tmp_path, capsys):
     assert main(["--runs-dir", str(tmp_path)]) == 0  # an empty directory: no seed is complete
     out = json.loads(capsys.readouterr().out)
     assert out["verdict"] == "not_testable" and out["n"] == 0 and len(out["incomplete"]) == 5
+
+
+def test_pilot_differences_work_for_development_seeds_and_feed_the_probability(tmp_path, capsys):
+    build(tmp_path, {101: 3, 102: 4, 103: 2}, seeds=(101, 102, 103))
+    va, vb = per_seed_differences(tmp_path, [101, 102, 103, 104], N)
+    assert va == pytest.approx([7.5, 10.0, 5.0]) and vb == pytest.approx(va)  # seed 104 does not exist and is skipped
+    assert 0.0 <= pass_probability(va, vb, CFG) <= 1.0
+    assert main(["--runs-dir", str(tmp_path), "--pilot-seeds", "101,102,103"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"vs_a": [], "vs_b": [], "pass_probability": None}  # the CLI uses the real audit_size (150), so these 40-item seeds are incomplete

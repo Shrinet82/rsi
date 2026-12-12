@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from rsi.config import REPO_ROOT, Config, load_config
-from rsi.db import Tx, init_calls_db, init_episode_db, insert, insert_scores
+from rsi.db import Tx, init_calls_db, init_episode_db, insert, insert_scores, log
 from rsi import kill
 from rsi.interfaces import (
     BudgetExceeded, Classifier, ClassifyContext, InboundMessage, KillRefused, PromptSpec, ProviderError, ProviderPaused,
@@ -162,9 +162,9 @@ class Runner:
         chat = SimChat()
         spec = PromptSpec(promote.read_active(root), promote.prompt_text(root))
         clf: Classifier
-        if name in ("A", "C"):
+        if name == "A":
             clf = LLMClassifier(provider, spec, cfg.example_chars)
-        elif name == "B":
+        elif name in ("B", "C"):  # arm C keeps B's retrieved examples and adds the loop
             clf = make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars)
         else:
             clf = TfidfClassifier(cfg.week1_start, cfg.tfidf_min_labels)
@@ -229,8 +229,11 @@ class Runner:
                         self._maybe_attempt(arm, provider, history, policy, bundle, oracle, d, start)
                     self._audit(arm, readers[arm.name], d)
             status = "done"
-        except (ProviderPaused, ScoringAborted):
+        except (ProviderPaused, ScoringAborted) as e:
             status = "paused"
+            for arm in runtimes:
+                with Tx(arm.conn):
+                    log(arm.conn, "runner", "episode_paused", f"{type(e).__name__}: {e}"[:200])
         except (BudgetExceeded, ProviderError, KillRefused):
             status = "failed"
         finally:
@@ -317,7 +320,7 @@ class Runner:
     # ---- step 6: one improvement attempt (arm C) -------------------------------------------------------
     def _set_classifier(self, arm: Arm, provider: CachedProvider) -> None:
         spec = PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root))
-        arm.classifier = LLMClassifier(provider, spec, self.cfg.example_chars)
+        arm.classifier = make_arm_b(provider, spec, self.cfg.fewshot_k, self.cfg.example_chars)
         arm.service.classifier = arm.classifier
 
     def _attempts(self, conn: sqlite3.Connection) -> tuple[int, str | None]:
@@ -383,7 +386,9 @@ class Runner:
                 promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, reason=f"no_valid_candidate {reasons}")
             else:
                 version = arm.team.version
-                set_a = f"gate_a_v{version}"
+                set_a = f"gate_a_v{version}_{run_id}"  # per attempt: the retrieved examples differ from attempt to attempt
+                items_a = bundle.sets[f"gate_a_v{version}"]
+                current = labels.current_labels(conn, arm.team)
                 pool = bundle.sets["gate_b_pool"]
                 items_b = pool[(n - 1) * cfg.gate_b_size : n * cfg.gate_b_size]
                 pol = policy.by_version(version)
@@ -393,11 +398,11 @@ class Runner:
                     return Truth(ans[0], ans[1], None, False) if ans else Truth(None, None, None, False)
 
                 def ctx_for() -> ClassifyContext:
-                    return ClassifyContext(now, arm.team, version, arm.episode_id, run_id=run_id, caller="gate")
+                    return ClassifyContext(now, arm.team, version, arm.episode_id, run_id=run_id, caller="gate", labels_view=lambda: current)
 
                 with oracle.forced_version(version):
-                    out = run_gate(conn, cfg, lambda spec: LLMClassifier(provider, spec, cfg.example_chars), incumbent, valid, run_id,
-                                   bundle.sets[set_a], items_b, set_a, f"gate_b_{run_id}", ctx_for, truth_fn,
+                    out = run_gate(conn, cfg, lambda spec: make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars), incumbent, valid, run_id,
+                                   items_a, items_b, set_a, f"gate_b_{run_id}", ctx_for, truth_fn,
                                    cfg.workers if "workers" in cfg else 8, self.repo)
                 gate_a = {"n": out.n_a, **out.gate_a}
                 gate_b = {"n": out.n_b, "incumbent": out.incumbent_b, "candidate": out.winner_b, "gain": out.gain_points, "p": out.p}

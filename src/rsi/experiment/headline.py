@@ -107,6 +107,20 @@ def evaluate(experiment_dir: Path, cfg: Config) -> Verdict:
                    (100 * boots["A"].low, 100 * boots["A"].high), (100 * boots["B"].low, 100 * boots["B"].high), better, need, cond)
 
 
+def per_seed_differences(experiment_dir: Path, seeds: list[int], audit_size: int) -> tuple[list[float], list[float]]:
+    """Per-seed (C minus A) and (C minus B) post-drift audit differences in points, for pilot seeds with complete episodes."""
+    vs_a: list[float] = []
+    vs_b: list[float] = []
+    for s in seeds:
+        d = load_seed(experiment_dir, s, audit_size)
+        if not d.complete:
+            continue
+        acc = {a: sum(d.joint[a].values()) / len(d.joint[a]) for a in ARMS}
+        vs_a.append(100.0 * (acc["C"] - acc["A"]))
+        vs_b.append(100.0 * (acc["C"] - acc["B"]))
+    return vs_a, vs_b
+
+
 def pass_probability(diffs_vs_a: list[float], diffs_vs_b: list[float], cfg: Config, draws: int = 2000, seed: int = 7) -> float | None:
     """Simulated share of 5-seed experiments that satisfy items 1 and 3 of the Pass Rule, from pilot per-seed differences.
 
@@ -131,9 +145,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--experiment-id", default="headline")
     ap.add_argument("--root", default=str(REPO_ROOT))
     ap.add_argument("--runs-dir", help="default: <root>/runs/<experiment-id>")
+    ap.add_argument("--pilot-seeds", help="comma-separated development seeds: print per-seed differences and the pass probability instead")
     a = ap.parse_args(argv)
     cfg = load_config(Path(a.root))
-    v = evaluate(Path(a.runs_dir) if a.runs_dir else Path(a.root) / "runs" / a.experiment_id, cfg)
+    runs = Path(a.runs_dir) if a.runs_dir else Path(a.root) / "runs" / a.experiment_id
+    if a.pilot_seeds:
+        va, vb = per_seed_differences(runs, [int(x) for x in a.pilot_seeds.split(",")], cfg.audit_size)
+        print(json.dumps({"vs_a": va, "vs_b": vb, "pass_probability": pass_probability(va, vb, cfg)}, indent=2))
+        return 0
+    v = evaluate(runs, cfg)
     print(json.dumps(asdict(v), indent=2))
     return 0
 
