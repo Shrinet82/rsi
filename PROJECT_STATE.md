@@ -1,6 +1,6 @@
 # PROJECT STATE (read this first, update it at the end of every work block)
 
-Last updated: 2026-12-12, end of Stage 2.
+Last updated: 2026-12-12, end of Stage 4 (headline run done).
 
 ## One-line goal
 A ticket-triage bot that rewrites its own prompt from human corrections, plus an honest experiment that tests whether that works. Simulator only. Code name "RSI"; this build is **not** recursive.
@@ -55,9 +55,12 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Frozen at git tag `prereg-v1`. Primary seeds 1 to 5 run only via: `uv run python -m rsi.sim.runner --experiment-id headline --arms A,B,C,D --seeds 1,2,3,4,5 --provider bedrock` (add `--resume` after a pause; no other flags). Verdict: `uv run python -m rsi.experiment.headline --experiment-id headline`. Report: `uv run python -m rsi.experiment.report --experiment-id headline`.
 - **Stage 4 is the next and last build step: run, verdict, `docs/RESULTS.md`.** Do not change tracked files before the run starts (the guard needs a clean tagged tree).
 
-## (Older note) Stage 3 description
-Stage 3 (the loop, power test, headline code, freeze; about 25 blocks): `optimizer/propose.py`, `promoter/{assemble,checks,gate}.py` plus pointer move in `promote.py`, `experiment/headline.py`, proposer templates, `data/adversarial_tickets.jsonl`, freeze guard and arm C in the runner, power test, pilot on 3 dev seeds, then tag `prereg-v1`. First quick win: `promoter/checks.py` (candidate checks) with tests. Do not start until the user says go.
+## Stage 4 is DONE (2026-12-12): verdict **FAIL**
+- 5 primary seeds complete (seed 2 resumed once after a Bedrock throttle pause). Full results, intervals, limits: `docs/RESULTS.md`.
+- Post-drift audit: C minus A +2.0 points (p 0.114), C minus B -1.1 (p 0.946), C beat both on 0 of 5 seeds. Rewriting added nothing beyond retrieved examples (1 promotion in 30 attempts, no audit gain). B beat A on the whole stream on every seed.
+- Total Bedrock spend about $3.5. Nothing pushed.
+- Next (needs the user's yes, scope not widened): write-up, or Phase 2 items (see scope lock), or a sensitivity run on dev seeds.
 
 ## Open items for the user
-- Say go for Stage 3.
-- Commits: six commits exist on `main` (docs, chore, data, core, ownership, sim). Never push unless asked.
+- Decide what comes next after the FAIL verdict (no work is queued).
+- Never push unless asked.
