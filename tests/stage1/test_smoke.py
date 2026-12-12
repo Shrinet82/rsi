@@ -25,7 +25,7 @@ def test_stage1_smoke_command_writes_decision_override_and_label(tmp_path, monke
 
 
 def test_unsupported_arm_is_refused():
-    assert main(["--arms", "C", "--profile", "small", "--provider", "fake"]) == 2
+    assert main(["--arms", "X", "--profile", "small", "--provider", "fake"]) == 2
 
 
 def test_config_precedence_and_errors():

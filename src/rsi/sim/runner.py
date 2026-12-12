@@ -1,4 +1,4 @@
-"""The experiment runner. Stage 1: daily loop steps 1 to 5 for arm A (drift, post and triage, human events, sweep, labels)."""
+"""The experiment runner: the daily loop (drift, post and triage, human events, sweep, labels, improvement attempt, audits)."""
 from __future__ import annotations
 
 import argparse
@@ -8,23 +8,30 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any
 from datetime import timedelta
 from pathlib import Path
+from typing import Any, Iterator
 
 from rsi.config import REPO_ROOT, Config, load_config
 from rsi.db import Tx, init_calls_db, init_episode_db, insert, insert_scores
+from rsi import kill
 from rsi.interfaces import (
-    BudgetExceeded, Classifier, ScoringAborted, ClassifyContext, InboundMessage, KillRefused, PromptSpec, ProviderError, ProviderPaused,
-    Truth, fmt_time, parse_time,
+    BudgetExceeded, Classifier, ClassifyContext, InboundMessage, KillRefused, PromptSpec, ProviderError, ProviderPaused,
+    ScoringAborted, Truth, add_days, fmt_time, parse_time,
 )
+from rsi.optimizer.propose import ProposerFailed, propose
 from rsi.arms.few_shot import make_arm_b
 from rsi.arms.tfidf_ref import TfidfClassifier
 from rsi.experiment.audit_reader import AuditReader
 from rsi.ownership import admin, authority, labels
 from rsi.ownership.team import Team, TeamHistory, load_team
+from rsi.ownership.optimizer_input import build_input
 from rsi.promoter import promote
+from rsi.promoter.assemble import assemble
+from rsi.promoter.checks import check_candidate, load_candidates
+from rsi.promoter.gate import run_gate
 from rsi.providers.budget import CallBudget
 from rsi.providers.cache import CachedProvider
 from rsi.providers.fake import FakeProvider, sentence_count
@@ -34,9 +41,15 @@ from rsi.sim.human import Human, PlannedEvent
 from rsi.sim.policy import PolicySet
 from rsi.sim.tickets import dataset_hash, load_chatter, load_dataset
 from rsi.triage.core import LLMClassifier
+from rsi.triage.prompt import TemplateError, editable_region
 from rsi.triage.service import TriageService
 
-SUPPORTED_ARMS = ("A", "B", "D")
+SUPPORTED_ARMS = ("A", "B", "C", "D")
+FREEZE_TAG = "prereg-v1"
+
+
+class FreezeError(Exception):
+    pass
 
 
 class Oracle:
@@ -45,6 +58,15 @@ class Oracle:
     def __init__(self, policy: PolicySet, history: TeamHistory):
         self.policy, self.history = policy, history
         self.by_text: dict[str, tuple[dict, str]] = {}
+        self.forced: int | None = None  # set while gate sets are scored: their labels follow the version in force
+
+    @contextmanager
+    def forced_version(self, version: int) -> Iterator[None]:
+        self.forced = version
+        try:
+            yield
+        finally:
+            self.forced = None
 
     def register(self, text: str, record: dict, sim_time: str) -> None:
         self.by_text[text] = (record, sim_time)
@@ -53,11 +75,11 @@ class Oracle:
         if text not in self.by_text:
             return {"correct": (False, "none", "P3"), "wrong": (True, next(iter(self.history.v1.areas)), "P3")}
         rec, t = self.by_text[text]
-        pol = self.policy.at(t)
-        ans = pol.answer(rec["component"], rec["severity"])
+        version = self.forced or self.policy.at(t).version
+        ans = self.policy.by_version(version).answer(rec["component"], rec["severity"])
         assert ans is not None
         area, prio = ans
-        areas = list(self.history.at(t).areas)
+        areas = list((self.history.v2 if version >= 2 else self.history.v1).areas)
         wrong_area = areas[(areas.index(area) + 1) % len(areas)]
         wrong_prio = {"P1": "P2", "P2": "P3", "P3": "P1"}[prio]
         return {"correct": (True, area, prio), "wrong": (True, wrong_area, wrong_prio)}
@@ -85,10 +107,13 @@ class Arm:
 
 class Runner:
     def __init__(self, cfg: Config, experiment_id: str, provider_name: str, dataset: Path, fake_accuracy: float = 0.55,
-                 root: Path = REPO_ROOT, resume: bool = False, reset: bool = False):
+                 root: Path = REPO_ROOT, resume: bool = False, reset: bool = False, inject_adversarial: bool = False):
         self.cfg, self.experiment_id, self.provider_name = cfg, experiment_id, provider_name
         self.dataset, self.fake_accuracy, self.repo = dataset, fake_accuracy, root
         self.resume, self.reset = resume, reset
+        self.extra_rows: list[dict] = []
+        if inject_adversarial:
+            self.extra_rows = [json.loads(x) for x in (root / "data" / "adversarial_tickets.jsonl").read_text().splitlines() if x.strip()]
         self.out = root / "runs" / experiment_id
         self.drift_time = fmt_time(parse_time(cfg.week1_start) + timedelta(days=7 * (cfg.drift_week - 1)))
 
@@ -129,10 +154,14 @@ class Runner:
                        model=ident["model"], provider_version=ident["provider_version"])
         else:
             conn.execute("UPDATE episodes SET status='running' WHERE episode_id=?", (episode_id,))
+            for r in conn.execute("SELECT run_id FROM improvement_runs WHERE status='running'").fetchall():
+                shutil.rmtree(root / "quarantine" / r["run_id"], ignore_errors=True)
+            conn.execute("UPDATE improvement_runs SET status='interrupted' WHERE status='running'")
+            promote.reconcile_active(root, conn)
         chat = SimChat()
         spec = PromptSpec(promote.read_active(root), promote.prompt_text(root))
         clf: Classifier
-        if name == "A":
+        if name in ("A", "C"):
             clf = LLMClassifier(provider, spec, cfg.example_chars)
         elif name == "B":
             clf = make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars)
@@ -177,6 +206,9 @@ class Runner:
         readers = {a.name: AuditReader(cfg, bundle, policy, ledger, self.experiment_id, a.name, seed) for a in runtimes}
         for item, when in next(iter(readers.values())).oracle_items():
             oracle.register(item["text"], {"component": item["component"], "severity": item["severity"]}, when)
+        for name in ("gate_a_v1", "gate_a_v2", "gate_b_pool"):
+            for item in bundle.sets[name]:
+                oracle.register(item["text"], {"component": item["component"], "severity": item["severity"]}, cfg.week1_start)
         for arm in runtimes:
             self._rebuild_pending(arm, human, history, policy, stream)
         by_day: dict[int, list] = {}
@@ -192,6 +224,8 @@ class Runner:
                     day_date = fmt_time(start + timedelta(days=d))[:10]
                     if done is None or day_date > done:
                         self._process_day(arm, provider, human, history, policy, d, by_day.get(d, []), start)
+                    if arm.name == "C":
+                        self._maybe_attempt(arm, provider, history, policy, bundle, oracle, d, start)
                     self._audit(arm, readers[arm.name], d)
             status = "done"
         except (ProviderPaused, ScoringAborted):
@@ -278,6 +312,128 @@ class Runner:
             conf = human.plan_confirm(ev.override_id, ev.message_id, ev.sim_time, cur["set_by_actor"], cur["set_by_rank"])
             if conf is not None:
                 arm.push(conf)
+
+    # ---- step 6: one improvement attempt (arm C) -------------------------------------------------------
+    def _set_classifier(self, arm: Arm, provider: CachedProvider) -> None:
+        spec = PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root))
+        arm.classifier = LLMClassifier(provider, spec, self.cfg.example_chars)
+        arm.service.classifier = arm.classifier
+
+    def _attempts(self, conn: sqlite3.Connection) -> tuple[int, str | None]:
+        """Number of attempts that count (every outcome except `interrupted`) and the start time of the latest."""
+        row = conn.execute("SELECT COUNT(*), MAX(started_sim_time) FROM improvement_runs WHERE status != 'interrupted'").fetchone()
+        return row[0], row[1]
+
+    def _trigger(self, arm: Arm, d: int, day_end: str) -> bool:
+        cfg = self.cfg
+        if d >= cfg.weeks * 7 or kill.is_killed(self.repo):
+            return False
+        n, last = self._attempts(arm.conn)
+        if n >= cfg.max_runs_per_episode:
+            return False
+        if last is not None and parse_time(day_end) < parse_time(add_days(last, 7 * cfg.trigger_min_gap_weeks)):
+            return False
+        used = {r[0] for r in arm.conn.execute("SELECT label_id FROM label_uses")}
+        fresh = [lab for lab in labels.current_labels(arm.conn, arm.team) if lab["label_id"] not in used]
+        return len(fresh) >= cfg.trigger_min_labels
+
+    def _maybe_attempt(self, arm: Arm, provider: CachedProvider, history: TeamHistory, policy: PolicySet, bundle: sets.SetBundle,
+                       oracle: Oracle, d: int, start) -> None:
+        day_end = fmt_time(start + timedelta(days=d + 1))
+        if self._trigger(arm, d, day_end):
+            self._attempt(arm, provider, history, policy, bundle, oracle, day_end)
+
+    def _attempt(self, arm: Arm, provider: CachedProvider, history: TeamHistory, policy: PolicySet, bundle: sets.SetBundle,
+                 oracle: Oracle, now: str) -> None:
+        cfg, conn = self.cfg, arm.conn
+        n = self._attempts(conn)[0] + 1
+        run_id = f"r_{arm.episode_id}_{n}"
+        incumbent = PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root))
+        calls_before = provider.calls[arm.episode_id]
+        with Tx(conn):
+            if conn.execute("SELECT 1 FROM improvement_runs WHERE run_id=?", (run_id,)).fetchone():
+                conn.execute("UPDATE improvement_runs SET status='running', started_sim_time=? WHERE run_id=?", (now, run_id))
+            else:
+                insert(conn, "improvement_runs", run_id=run_id, attempt=n, started_sim_time=now, status="running")
+        status, label_ids = "failed", []
+        try:
+            inp = arm.root / "inputs" / run_id / "optimizer_input.jsonl"
+            label_ids = build_input(conn, arm.team, inp, cfg.input_max_labels, cfg.example_chars, extra_rows=self.extra_rows or None)
+            retired = history.retired_areas(arm.team)
+            inc_editable = editable_region(incumbent.text)
+            qdir = arm.root / "quarantine" / run_id
+            propose(provider, arm.episode_id, run_id, qdir, inc_editable, arm.team.area_names(), retired,
+                    (self.repo / "prompts/templates/proposer_summarize.md").read_text(),
+                    (self.repo / "prompts/templates/proposer_rewrite.md").read_text(), inp, kill_root=self.repo)
+            excerpts = [json.loads(x)["excerpt"] for x in inp.read_text().splitlines() if x.strip()]
+            valid: dict[str, str] = {}
+            reasons: dict[str, list[str]] = {}
+            for cid, text in load_candidates(qdir).items():
+                res = check_candidate(text, inc_editable, cfg, retired, excerpts)
+                if res.ok:
+                    try:
+                        valid[cid] = assemble(incumbent.text, text)
+                    except TemplateError:
+                        reasons[cid] = ["structure"]
+                else:
+                    reasons[cid] = res.reasons
+            if not valid:
+                status = "rejected"
+                promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, reason=f"no_valid_candidate {reasons}")
+            else:
+                version = arm.team.version
+                set_a = f"gate_a_v{version}"
+                pool = bundle.sets["gate_b_pool"]
+                items_b = pool[(n - 1) * cfg.gate_b_size : n * cfg.gate_b_size]
+                pol = policy.by_version(version)
+
+                def truth_fn(it: dict) -> Truth:
+                    ans = pol.answer(it["component"], it["severity"])
+                    return Truth(ans[0], ans[1], None, False) if ans else Truth(None, None, None, False)
+
+                def ctx_for() -> ClassifyContext:
+                    return ClassifyContext(now, arm.team, version, arm.episode_id, run_id=run_id, caller="gate")
+
+                with oracle.forced_version(version):
+                    out = run_gate(conn, cfg, lambda spec: LLMClassifier(provider, spec, cfg.example_chars), incumbent, valid, run_id,
+                                   bundle.sets[set_a], items_b, set_a, f"gate_b_{run_id}", ctx_for, truth_fn,
+                                   cfg.workers if "workers" in cfg else 8, self.repo)
+                gate_a = {"n": out.n_a, **out.gate_a}
+                gate_b = {"n": out.n_b, "incumbent": out.incumbent_b, "candidate": out.winner_b, "gain": out.gain_points, "p": out.p}
+                if out.passed and out.winner:
+                    promote.promote(arm.root, conn, run_id, out.winner, dict(zip(("c1", "c2", "c3"), ("minimal", "by_area", "contrast"))).get(out.winner),
+                                    valid[out.winner], incumbent.prompt_ref, set_a, gate_a, gate_b, now, kill_root=self.repo)
+                    self._set_classifier(arm, provider)
+                    status = "promoted"
+                else:
+                    status = "rejected"
+                    with Tx(conn):
+                        promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, candidate_id=out.winner,
+                                               gate_a_scores=gate_a, gate_b_gain=out.gain_points, gate_b_p=out.p, reason=out.reason)
+        except KillRefused:
+            status = "halted"
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "halted", incumbent.prompt_ref, now, reason="kill")
+        except ProviderPaused:
+            with Tx(conn):
+                conn.execute("UPDATE improvement_runs SET status='interrupted' WHERE run_id=?", (run_id,))
+            shutil.rmtree(arm.root / "quarantine" / run_id, ignore_errors=True)
+            raise
+        except (ScoringAborted, ProposerFailed, ProviderError, BudgetExceeded) as e:
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "failed", incumbent.prompt_ref, now, reason=f"{type(e).__name__}: {e}"[:200])
+            if isinstance(e, BudgetExceeded):
+                self._finish_attempt(arm, run_id, "failed", [], provider.calls[arm.episode_id] - calls_before)
+                raise
+        self._finish_attempt(arm, run_id, status, label_ids if status in ("promoted", "rejected") else [], provider.calls[arm.episode_id] - calls_before)
+
+    def _finish_attempt(self, arm: Arm, run_id: str, status: str, consumed: list[str], calls: int) -> None:
+        """Close the attempt's row; a promoted or rejected attempt consumes the labels it read."""
+        with Tx(arm.conn):
+            for lid in consumed:
+                insert(arm.conn, "label_uses", label_id=lid, run_id=run_id)
+            arm.conn.execute("UPDATE improvement_runs SET status=?, labels_in_input=?, calls_made=? WHERE run_id=?",
+                             (status, len(consumed) or None, calls, run_id))
 
     # ---- resume --------------------------------------------------------------------------------------
     def _rebuild_pending(self, arm: Arm, human: Human, history: TeamHistory, policy: PolicySet, stream: list) -> None:

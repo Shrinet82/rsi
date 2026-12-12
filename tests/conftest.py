@@ -54,3 +54,15 @@ def make_decision(conn):
 @pytest.fixture
 def small_fixture_path() -> Path:
     return FIXTURE
+
+
+@pytest.fixture
+def repo_root(tmp_path):
+    """A scratch copy of the files a Runner reads from its repository root (data, baseline prompt, proposer templates)."""
+    for rel in ("data/team_v1.yaml", "data/team_v2.yaml", "data/policy_v1.yaml", "data/policy_v2.yaml", "data/chatter.txt",
+                "data/adversarial_tickets.jsonl", "prompts/baseline.md", "prompts/templates/proposer_summarize.md",
+                "prompts/templates/proposer_rewrite.md"):
+        dst = tmp_path / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((REPO_ROOT / rel).read_bytes())
+    return tmp_path
