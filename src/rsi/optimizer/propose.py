@@ -27,14 +27,30 @@ def _check_kill(kill_root: Path | None) -> None:
     kill.check() if kill_root is None else kill.check(kill_root)
 
 
+RETRY_HINT = '\n\nYour previous reply was not usable. Reply with exactly one JSON object {"text": "<one string>"} and nothing else.'
+
+
+def _usable(parsed: object) -> str | None:
+    """The text of a reply shaped {"text": ...}; a list of strings (models often return one line each) is joined by newlines."""
+    if not isinstance(parsed, dict) or set(parsed) != {"text"}:
+        return None
+    t = parsed["text"]
+    if isinstance(t, str):
+        return t
+    if isinstance(t, list) and t and all(isinstance(x, str) for x in t):
+        return "\n".join(t)
+    return None
+
+
 def _ask(provider: ModelProvider, system: str, user: str, episode_id: str, run_id: str, kill_root: Path | None) -> str:
+    """Two tries. At temperature 0 an identical request gives an identical reply, so the retry adds a short hint."""
     for repeat in (0, 1):
         _check_kill(kill_root)
-        resp = provider.complete(ModelRequest(system=system, user=user, json_schema=SCHEMA, caller="proposer",
-                                              episode_id=episode_id, run_id=run_id, repeat_index=repeat))
-        p = resp.parsed
-        if isinstance(p, dict) and set(p) == {"text"} and isinstance(p["text"], str):
-            return p["text"]
+        resp = provider.complete(ModelRequest(system=system, user=user + (RETRY_HINT if repeat else ""), json_schema=SCHEMA,
+                                              caller="proposer", episode_id=episode_id, run_id=run_id, repeat_index=repeat))
+        text = _usable(resp.parsed)
+        if text is not None:
+            return text
     raise ProposerFailed("no usable JSON after one retry")
 
 

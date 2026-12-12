@@ -101,3 +101,10 @@ def test_service_needs_human_row_has_no_area(conn, team):
     svc.process_batch([InboundMessage("bz9", "bz9", "reporter", "x", "2027-01-05T10:00:00")], lambda m: ctx(team))
     d = conn.execute("SELECT * FROM decisions").fetchone()
     assert (d["needs_human"], d["is_ticket"], d["area"], d["owner"]) == (1, None, None, None)
+
+
+def test_the_retry_request_differs_from_the_first_one(team):
+    bad = '{"is_ticket": true, "area": "nonsense", "priority": "P2"}'
+    p = Scripted(bad, bad)
+    LLMClassifier(p, SPEC).classify("x", ctx(team))
+    assert p.calls[0].user != p.calls[1].user and "not valid" in p.calls[1].user

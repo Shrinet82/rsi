@@ -9,6 +9,9 @@ from rsi.interfaces import (
 from rsi.triage.prompt import render
 
 
+RETRY_HINT = "\n\nYour previous reply was not valid. Reply with exactly one JSON object with the three keys and nothing else."
+
+
 def triage_schema(team) -> dict:
     return {
         "type": "object", "additionalProperties": False, "required": ["is_ticket", "area", "priority"],
@@ -45,7 +48,9 @@ class LLMClassifier:
         schema = triage_schema(context.team)
         call_id = None
         for repeat in (0, 1):
-            req = ModelRequest(system=system, user=user, json_schema=schema, caller=context.caller,
+            # at temperature 0 an identical request repeats the same answer, so the retry carries a short hint
+            retry_user = user + RETRY_HINT if repeat else user
+            req = ModelRequest(system=system, user=retry_user, json_schema=schema, caller=context.caller,
                                episode_id=context.episode_id, run_id=context.run_id, repeat_index=repeat)
             try:
                 resp = self.provider.complete(req)

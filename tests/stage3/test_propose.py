@@ -110,3 +110,16 @@ def test_stale_candidates_are_cleared_and_nothing_outside_the_quarantine_changes
     after = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and q not in p.parents}
     assert before == after and not (q / "c9.txt").exists() and (q / "c1.txt").read_text() != "stale"
     assert sorted(os.listdir(q)) == ["c1.txt", "c2.txt", "c3.txt"]
+
+
+def test_a_list_of_strings_is_joined_into_one_text(tmp_path):
+    lines = '{"text": ["bot said a, correct b", "bot said c, correct d"]}'
+    p = Scripted(lines, '{"text": "one"}', '{"text": "two"}', '{"text": "three"}')
+    go(tmp_path, p)
+    assert "bot said a, correct b\nbot said c, correct d" in p.requests[1].user  # the rewrite call received the joined patterns
+
+
+def test_the_retry_differs_from_the_first_request(tmp_path):
+    p = Scripted("garbage", '{"text": "ok"}', '{"text": "a"}', '{"text": "b"}', '{"text": "c"}')
+    go(tmp_path, p)
+    assert p.requests[0].user != p.requests[1].user and "not usable" in p.requests[1].user and "not usable" not in p.requests[0].user
