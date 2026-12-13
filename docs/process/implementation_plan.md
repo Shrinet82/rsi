@@ -479,7 +479,7 @@ Goal: present arm H as a usable baseline product that others can run and that th
 
 **Layout:** `src/rsi/` keeps all modules (the experiment imports them; moving them would break reproducibility). Repo surface changes only:
 - `README.md` (new): what it is, how it helps, quick start, how it improves itself safely, results, limits.
-- `docs/research/`: the existing `docs/*.md`, plus `docs/research/HYBRID.md` (new: arms E and H, exploratory) and `docs/research/SUMMARY.md` (new: one-page story).
+- `docs/research/`: the existing `docs/*.md`, plus `docs/research/HYBRID.md` (new: arms E and H, exploratory). The README carries the one-page story.
 - `docs/process/`: `design.md`, `implementation_plan.md`, `concepts_brief.md`, `goldfish_review_report*.md`, `archive/design_draft_v2.md`.
 - `research/`: `research/spikes/` and `scripts/` (ruff paths updated).
 - `LICENSE` (new, MIT), `pyproject.toml` (description, version 0.1.0, `rsi` console script).

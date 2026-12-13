@@ -85,6 +85,11 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
   - Expected 5-seed gain is about +3, below the +4 bar. Estimated chance of passing is about 25%.
 - Next, only on the user's yes: tag `prereg-v2` on a clean tree, then `uv run python -m rsi.sim.runner --experiment-id hybrid --arms B,D,H --seeds 1,2,3,4,5 --profile long --provider bedrock` (about 6 hours, about $8).
 
+## Stage 7 (2026-12-13): product cleanup and GitHub release
+- Arm H is now the product: the `rsi` command-line tool (`src/rsi/app.py`, `src/rsi/cli.py`, tests in `tests/product`), checked once against real Bedrock.
+- Research and process files moved to `docs/research/`, `docs/process/` and `research/`. Added `README.md`, `LICENSE` (MIT) and `docs/research/HYBRID.md`.
+- The user chose a public repo with the full history. The 5-seed hybrid run was not done (the user chose to present the pilot).
+
 ## Open items for the user
-- Decide whether to run the 5-seed hybrid test.
+- The next improvements to the product (the user has ideas).
 - Never push unless asked.
