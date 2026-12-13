@@ -160,7 +160,7 @@ def ensure_extra_sets(tickets: list[dict], cfg: Config, seed: int, base: SetBund
     """Arm E's rank and judge sets: tickets in none of the base sets and outside the reserved audit block, drawn in a
     seeded order with the near-duplicate rule. Created once, then verified by manifest like `ensure_sets`."""
     d = out_root / experiment_id / str(seed)
-    manifest = d / "manifest.json"
+    manifest = d / "manifest_e.json"  # its own name: a non-explore id keeps the base sets in the same folder
     params = {"seed": seed, "dataset_hash": dataset_hash, "e_rank_size": cfg.e_rank_size, "e_judge_size": cfg.e_judge_size,
               "base": _hash(_params(cfg, seed, dataset_hash)), "near_dup_cosine": cfg.near_dup_cosine}
     want = _hash(params)

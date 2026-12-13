@@ -34,7 +34,7 @@ def test_rank_and_judge_sets_have_the_configured_sizes_and_share_no_ticket_with_
 def test_sets_are_stored_once_reused_and_a_changed_parameter_is_refused(setup):
     cfg, tickets, base, out = setup
     first = sets.ensure_extra_sets(tickets, cfg, 101, base, "explore-e", "h", out)
-    manifest = out / "explore-e" / "101" / "manifest.json"
+    manifest = out / "explore-e" / "101" / "manifest_e.json"
     assert json.loads(manifest.read_text())["params"]["e_judge_size"] == cfg.e_judge_size
     assert sets.ensure_extra_sets(tickets, cfg, 101, base, "explore-e", "h", out) == first
     bigger = load_config(profile="small", overrides={"e_judge_size": cfg.e_judge_size + 1})
@@ -48,3 +48,11 @@ def test_draw_depends_on_the_seed(setup):
     base2 = sets.ensure_sets(tickets, cfg, 102, "headline", "h", out)
     b = sets.ensure_extra_sets(tickets, cfg, 102, base2, "x1", "h", out)
     assert [t["message_id"] for t in a["e_judge"]] != [t["message_id"] for t in b["e_judge"]]
+
+
+def test_extra_sets_can_share_a_folder_with_the_base_sets_of_the_same_experiment(setup):
+    cfg, tickets, _, out = setup
+    base = sets.ensure_sets(tickets, cfg, 101, "dev", "h", out)
+    first = sets.ensure_extra_sets(tickets, cfg, 101, base, "dev", "h", out)
+    assert sets.ensure_sets(tickets, cfg, 101, "dev", "h", out).sets == base.sets
+    assert sets.ensure_extra_sets(tickets, cfg, 101, base, "dev", "h", out) == first
