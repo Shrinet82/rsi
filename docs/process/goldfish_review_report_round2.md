@@ -131,7 +131,7 @@ Five fresh reviewers each judged the document cold, with no prior findings and n
 ### Stage ordering mismatches tests and the code that exists - Severity: Major
 * **Reviewer Lens:** `egm-structural`, `egm-implementation-readiness`, `egm-design`
 * **Affected Scope:** `L466-L470`, `L483`, `L505`
-* **Discrepancy Description**: The Stage 1 cache test expects `BudgetExceeded`, but `CallBudget` arrives in Stage 3. The smoke test runs `--arm C` and expects a label, but arm C and `labels/store.py` are Stage 3. `audit_reader.py` is built in Stage 2 and tested in Stage 3. The fake provider's behavior is never specified. Files such as `tests/`, `docs/RESULTS.md`, and the `data/`, `state/`, `quarantine/` directories are missing from stage lists.
+* **Discrepancy Description**: The Stage 1 cache test expects `BudgetExceeded`, but `CallBudget` arrives in Stage 3. The smoke test runs `--arm C` and expects a label, but arm C and `labels/store.py` are Stage 3. `audit_reader.py` is built in Stage 2 and tested in Stage 3. The fake provider's behavior is never specified. Files such as `tests/`, `docs/research/RESULTS.md`, and the `data/`, `state/`, `quarantine/` directories are missing from stage lists.
 * **Rationale & Recommendation**: Re-slice so each stage is buildable and testable on its own, assign the smoke test to a stage, and specify the fake provider.
 
 ### Ownership drift is handled two incompatible ways - Severity: Major

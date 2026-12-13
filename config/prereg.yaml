@@ -9,7 +9,7 @@ pass_alpha: 0.05
 pass_seed_fraction: 0.8
 bootstrap_resamples: 10000
 bootstrap_seed: 20261211
-# Stage 3 pilot results (development seeds 101 to 103, headline geometry, arm C = arm B + rewriting; docs/PILOTS.md)
+# Stage 3 pilot results (development seeds 101 to 103, headline geometry, arm C = arm B + rewriting; docs/research/PILOTS.md)
 pilot_diff_vs_a_points: [16.0, 4.0, 2.7]
 pilot_diff_vs_b_points: [0.0, -3.3, 0.0]
 pilot_pass_probability: 0.0

@@ -10,7 +10,7 @@ import boto3
 import yaml
 from botocore.config import Config
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PROFILE = "new-account"
 REGION = "us-east-1"
 CLASSIFIER = "us.amazon.nova-lite-v1:0"

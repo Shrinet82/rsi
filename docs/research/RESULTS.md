@@ -32,7 +32,7 @@ Per seed (audit post-drift, percent):
 - **Retrieved examples help; B beat A on the whole stream on every seed** by 4.0 to 6.3 points (stream accuracy: A 32.7 to 37.1, B 36.7 to 41.7). On the 150-ticket audit B beat A on 3 of 5 seeds (by 4.6 to 6.6), tied on seed 1 and was 0.7 lower on seed 2.
 - **C − A is positive on average (+2.0) only because C includes B's examples.** It is not evidence for rewriting.
 - **Arm D (TF-IDF + logistic regression, no LLM)** scored 13 to 18% stream accuracy, far below the LLM arms. It is a reference only.
-- This matches the two pilot rounds on development seeds (`docs/PILOTS.md`): simulated pass probability was 0.0 before the run. The freeze was deliberate; the result is a valid, expected "fail", not a failure of the run.
+- This matches the two pilot rounds on development seeds (`docs/research/PILOTS.md`): simulated pass probability was 0.0 before the run. The freeze was deliberate; the result is a valid, expected "fail", not a failure of the run.
 
 ## Arm summary (mean over 5 seeds, percent)
 
@@ -60,7 +60,7 @@ Whole project to date about $3.5 on Bedrock (about 51,000 logged calls (estimate
 - **Small audit.** 150 tickets per seed gives about ±4 points of noise; five seeds do not rule out a small effect (the design chose +4 as the smallest effect that counts).
 - **Rewriting scope.** Only a ~500-character editable instruction region could change; 6 attempts per seed (capped by label supply, about 12 labels a week and a 2-week gap).
 - **The question changed once** after pilot data: arm C became B + rewriting (author's decision, development seeds only). The original C (instruction rewriting alone) never beat the baseline in the pilot.
-- **Threshold relaxations after seeing data** in Stage 0 are listed in `docs/STAGE0.md`.
+- **Threshold relaxations after seeing data** in Stage 0 are listed in `docs/research/STAGE0.md`.
 - **Injection check** found no injected instruction in 18 candidates on a dev seed; this is not proof of resistance.
 - **Not recursive.** The optimizer and gate were fixed; this tests prompt improvement from corrections only.
 - Sensitivity runs (different thresholds or models) were **not** done; the verdict above is the single pre-registered test.

@@ -17,7 +17,7 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 
 ## Source of truth
 - `design.md` (what and why) and `implementation_plan.md` (exact files, parameters, DDL, tests). If anything here disagrees with them, they win; fix this file.
-- `docs/STAGE0_codex_findings.md`, `docs/STAGE0_bedrock_findings.md`: measurements. `docs/STAGE0.md`: Stage 0 results.
+- `docs/research/STAGE0_codex_findings.md`, `docs/research/STAGE0_bedrock_findings.md`: measurements. `docs/research/STAGE0.md`: Stage 0 results.
 - `goldfish_review_report*.md`: five review rounds (blockers 9, 6, 7, 2, 2). `archive/`: old draft.
 
 ## Decisions already made (do not re-ask)
@@ -36,27 +36,27 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Plan file lists are an exact allowlist: amend the plan before touching a file not in it.
 
 ## Where we are
-- **Stage 0 is DONE** (2026-12-12). Results, hashes and the list of changes made after seeing data: `docs/STAGE0.md`. Q1 to Q4 and Q6 pass, Q5 (DSPy) dropped.
-- Created in Stage 0: project setup (`pyproject.toml`, `uv.lock`, `.gitignore`), `data/` policy, team, chatter and bait files, `prompts/baseline.md`, `src/rsi/sim/dataset.py`, `scripts/build_dataset.py`, `spikes/`, `tests/stage0`, `tests/fixtures/tickets_small.jsonl`. `git init` done; **nothing committed**.
-- Dataset: `data/tickets.jsonl` (8,578 records, git-ignored; rebuild with `uv run python scripts/build_dataset.py` from `data/raw/bugs.jsonl`).
+- **Stage 0 is DONE** (2026-12-12). Results, hashes and the list of changes made after seeing data: `docs/research/STAGE0.md`. Q1 to Q4 and Q6 pass, Q5 (DSPy) dropped.
+- Created in Stage 0: project setup (`pyproject.toml`, `uv.lock`, `.gitignore`), `data/` policy, team, chatter and bait files, `prompts/baseline.md`, `src/rsi/sim/dataset.py`, `research/scripts/build_dataset.py`, `research/spikes/`, `tests/stage0`, `tests/fixtures/tickets_small.jsonl`. `git init` done; **nothing committed**.
+- Dataset: `data/tickets.jsonl` (8,578 records, git-ignored; rebuild with `uv run python research/scripts/build_dataset.py` from `data/raw/bugs.jsonl`).
 - Settings chosen: Bedrock, Nova Lite classifier, Mistral Large 3 proposer, temperature 0, 8 workers (16 throttles), cost cap $25.
 - Changed after seeing data (user can veto): Q1 bait threshold now at most 2 of 10; Q6 thresholds now relative; severity mapping rebalanced; baseline wording revised once.
 
-- **Stage 1 is DONE** (2026-12-12): see `docs/STAGE1.md`. 132 tests pass, 92% coverage, ruff and mypy clean. Real Bedrock mini-episode works (36 calls, $0.001).
+- **Stage 1 is DONE** (2026-12-12): see `docs/research/STAGE1.md`. 132 tests pass, 92% coverage, ruff and mypy clean. Real Bedrock mini-episode works (36 calls, $0.001).
 - Code layout: `src/rsi/{config,interfaces,db,kill}.py`, `ownership/`, `sim/`, `providers/`, `triage/`, `promoter/promote.py`; configs in `config/`; tests in `tests/stage0`, `tests/stage1`.
 - Run: `uv run python -m rsi.sim.runner --experiment-id X --arms A --seeds 101 --profile small --dataset tests/fixtures/tickets_small.jsonl --provider fake|bedrock` (add `--reset` to rerun).
 
-- **Stage 2 is DONE** (2026-12-12): arms B and D, `experiment/{stats,metrics,audit_reader,report}.py`, runner step 7 with the audit ledger, 176 tests, ruff and mypy clean. Pilot (real Bedrock, dev seed 101, 8 weeks): A 32.1%, B 32.9%, D 9.2% stream joint accuracy; cost $0.025; details and caveats in `docs/PILOTS.md`. Q6 passes narrowly (A pre-drift 30.0% vs bound 29.6%).
+- **Stage 2 is DONE** (2026-12-12): arms B and D, `experiment/{stats,metrics,audit_reader,report}.py`, runner step 7 with the audit ledger, 176 tests, ruff and mypy clean. Pilot (real Bedrock, dev seed 101, 8 weeks): A 32.1%, B 32.9%, D 9.2% stream joint accuracy; cost $0.025; details and caveats in `docs/research/PILOTS.md`. Q6 passes narrowly (A pre-drift 30.0% vs bound 29.6%).
 - Label yield is about 12 per week (baseline accuracy 0.32, not 0.55), so the 2-week gap limits attempts; cap of 6 will bind.
 
 ## Stage 3 is DONE and FROZEN (2026-12-12)
 - Built: candidate checks, assemble, gate, pointer move, optimizer + templates, arm C attempts, headline code, freeze guard, report promotions; 272 tests, ruff and mypy clean.
-- **Design change after the first pilot (user decided):** arm C = arm B's retrieved examples + the rewriting loop (the original C never beat the baseline). Pilot results and the injection check: `docs/PILOTS.md`. Pilot pass probability 0.0: C tracks B; rewriting adds nothing measurable.
+- **Design change after the first pilot (user decided):** arm C = arm B's retrieved examples + the rewriting loop (the original C never beat the baseline). Pilot results and the injection check: `docs/research/PILOTS.md`. Pilot pass probability 0.0: C tracks B; rewriting adds nothing measurable.
 - Frozen at git tag `prereg-v1`. Primary seeds 1 to 5 run only via: `uv run python -m rsi.sim.runner --experiment-id headline --arms A,B,C,D --seeds 1,2,3,4,5 --provider bedrock` (add `--resume` after a pause; no other flags). Verdict: `uv run python -m rsi.experiment.headline --experiment-id headline`. Report: `uv run python -m rsi.experiment.report --experiment-id headline`.
-- **Stage 4 is the next and last build step: run, verdict, `docs/RESULTS.md`.** Do not change tracked files before the run starts (the guard needs a clean tagged tree).
+- **Stage 4 is the next and last build step: run, verdict, `docs/research/RESULTS.md`.** Do not change tracked files before the run starts (the guard needs a clean tagged tree).
 
 ## Stage 4 is DONE (2026-12-12): verdict **FAIL**
-- 5 primary seeds complete (seed 2 resumed once after a Bedrock throttle pause). Full results, intervals, limits: `docs/RESULTS.md`.
+- 5 primary seeds complete (seed 2 resumed once after a Bedrock throttle pause). Full results, intervals, limits: `docs/research/RESULTS.md`.
 - Post-drift audit: C minus A +2.0 points (p 0.114), C minus B -1.1 (p 0.946), C beat both on 0 of 5 seeds. Rewriting added nothing beyond retrieved examples (1 promotion in 30 attempts, no audit gain). B beat A on the whole stream on every seed.
 - Total Bedrock spend about $3.5. Nothing pushed.
 - Next (needs the user's yes, scope not widened): write-up, or Phase 2 items (see scope lock), or a sensitivity run on dev seeds.

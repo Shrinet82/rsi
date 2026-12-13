@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 API = "https://bugzilla.mozilla.org/rest/bug"
 PAGE = 500
 LIMIT = 800

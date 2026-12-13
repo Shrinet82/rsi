@@ -1,6 +1,6 @@
 # Goldfish Review Report (Round 5)
 
-**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 4) and `/home/shrinet82/projects/RSI/implementation_plan.md` (Draft 5), judged as one set. Context: `/home/shrinet82/projects/RSI/docs/STAGE0_codex_findings.md`.
+**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 4) and `/home/shrinet82/projects/RSI/implementation_plan.md` (Draft 5), judged as one set. Context: `/home/shrinet82/projects/RSI/docs/research/STAGE0_codex_findings.md`.
 Line references: `D` = design.md, `P` = implementation_plan.md. Line numbers are the reviewers' citations; the fixture blocker (B1) was re-checked by the synthesizer against P91 and P98-P102.
 
 ## Reviewer Status
@@ -80,7 +80,7 @@ Line references: `D` = design.md, `P` = implementation_plan.md. Line numbers are
 ### M6. The dataset is not pinned by the freeze - Severity: Major
 * **Reviewer Lens:** `egm-structural`, `egm-implementation-readiness`, `egm-zoom-out`, `egm-comprehension`, `egm-design`
 * **Affected Scope:** P13, P14, P90, P91, P107, P172 (`--dataset` default); D16, D205, D253
-* **Discrepancy Description:** D16 says the whole repository is frozen at `prereg-v1`, but `data/tickets.jsonl`, `data/raw/` and `data/sets/` are git-ignored, and the dataset hash lives only in `docs/STAGE0.md`, the sets manifest (compared against itself) and `episodes.dataset_hash`. A rebuilt or re-fetched dataset (Bugzilla mutates) silently changes the stream and every primary audit set. The guard never compares a hash. The default `--dataset` path is never stated and the Stage 4 command omits it. The guard also does not block `--provider fake` or `--fake-accuracy` on seeds 1-5. Separately, Stage 0 never checks that the post-cap dataset is large enough: primary audit blocks need 5 x 300 = 1,500, plus 480 + 160 + 6 x 120 per seed from the remainder (at least about 2,860 usable tickets), while Q4 only requires 4,000 pre-cap bugs and 6 areas of 300.
+* **Discrepancy Description:** D16 says the whole repository is frozen at `prereg-v1`, but `data/tickets.jsonl`, `data/raw/` and `data/sets/` are git-ignored, and the dataset hash lives only in `docs/research/STAGE0.md`, the sets manifest (compared against itself) and `episodes.dataset_hash`. A rebuilt or re-fetched dataset (Bugzilla mutates) silently changes the stream and every primary audit set. The guard never compares a hash. The default `--dataset` path is never stated and the Stage 4 command omits it. The guard also does not block `--provider fake` or `--fake-accuracy` on seeds 1-5. Separately, Stage 0 never checks that the post-cap dataset is large enough: primary audit blocks need 5 x 300 = 1,500, plus 480 + 160 + 6 x 120 per seed from the remainder (at least about 2,860 usable tickets), while Q4 only requires 4,000 pre-cap bugs and 6 areas of 300.
 * **Rationale & Recommendation:** Add `dataset_sha256` (and policy/roster hashes) to `config/prereg.yaml`; have the runner and `sets.py` verify them for primary seeds; state the default `--dataset`; refuse `--provider fake` and `--fake-accuracy` on primary seeds; add a post-cap total (about 2,860 plus margin) to Q4 and the Stage 0 exit.
 
 ### M7. The audit "once per arm and seed" and no-reset guarantee is bypassable - Severity: Major

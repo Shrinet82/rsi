@@ -1,6 +1,6 @@
 # Goldfish Review Report (Round 3)
 
-**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 3, "D") and `/home/shrinet82/projects/RSI/implementation_plan.md` ("P"), reviewed as one set. Context read: `/home/shrinet82/projects/RSI/docs/STAGE0_codex_findings.md` ("F").
+**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 3, "D") and `/home/shrinet82/projects/RSI/implementation_plan.md` ("P"), reviewed as one set. Context read: `/home/shrinet82/projects/RSI/docs/research/STAGE0_codex_findings.md` ("F").
 
 Reviewers got no prior findings and no GoldfishContext. Line numbers are the reviewers' own and were not re-verified, so spot-check before editing.
 
@@ -38,12 +38,12 @@ Reviewer lens abbreviations: design = DES, structural = STR, implementation-read
 * **Affected Scope:** P 8, 50, 61, 88, 202-206, 210-211, 221, 225; D 160-161, 193, 234, 236-243
 * **Discrepancy Description:**
   - Stage 0 is declared to answer Q1 to Q6 with no `src/`. Q4 needs at least 6 areas with 300 or more bugs each, which needs the area grouping in `data/policy_v1.yaml`. Q6 needs the TF-IDF ceiling and the baseline prompt scored on 150 tickets.
-  - Those need `data/policy_v1.yaml`, `data/policy_v2.yaml`, `prompts/baseline.md`, `scripts/build_dataset.py` and `data/tickets.jsonl`. All of them are Stage 1 files (P 210-211).
+  - Those need `data/policy_v1.yaml`, `data/policy_v2.yaml`, `prompts/baseline.md`, `research/scripts/build_dataset.py` and `data/tickets.jsonl`. All of them are Stage 1 files (P 210-211).
   - D 160 says the mapping files are "produced and frozen in Stage 0". P 205 says to freeze them "in Stage 1".
   - P 8 forbids touching files outside the stage list.
   - P 61 lets Stage 0 merge under-300 groups into `general`, which edits a Stage 1 file.
   - P 88 and D 193 say the baseline is drafted blind and frozen before Stage 2, so it cannot be tuned in Stage 0.
-  - The dataset SHA-256 goes into `docs/STAGE0.md` (P 50) from a Stage 1 script.
+  - The dataset SHA-256 goes into `docs/research/STAGE0.md` (P 50) from a Stage 1 script.
   - Q1's 10 bait tickets have no file in Stage 0. The only adversarial file is a Stage 3 file (P 225).
   - P 221 repeats Q6 at the Stage 2 exit as "repeat Stage 0 Q6", which shows Stage 0 could not do it.
   - The dataset keeps only components named in `policy_v1.yaml` (P 50), but the policy is defined from component counts (P 61). This is circular.
@@ -364,7 +364,7 @@ Reviewer lens abbreviations: design = DES, structural = STR, implementation-read
 * **Discrepancy Description:**
   - `tests/stage1/conftest.py` is not visible to `tests/stage2` or `tests/stage3`, and no shared fixtures are defined for the fake provider, a temporary episode root or a small dataset.
   - `test_policy` and `test_tickets_sets` read the git-ignored `data/tickets.jsonl`, so they fail on a clean checkout. The only fixture listed is `fake_codex.sh`.
-  - Redaction and dedup logic live in `scripts/build_dataset.py`, which is not an importable package. `sim/tickets.py` and `sim/chat.py` are not described, and the `triage/core.py` versus `service.py` split is undefined.
+  - Redaction and dedup logic live in `research/scripts/build_dataset.py`, which is not an importable package. `sim/tickets.py` and `sim/chat.py` are not described, and the `triage/core.py` versus `service.py` split is undefined.
   - Stage 2 lists `db.py` as modified though "no schema change expected" (and B2 says it needs one). `test_architecture.py` is needed in Stage 3 but unlisted.
   - `kill.py` is created in Stage 1 but tested only in Stage 3.
 * **Rationale & Recommendation:** List a shared `tests/conftest.py` and a committed `tests/fixtures/tickets_small.jsonl`. Move the redaction code into `src/rsi/`, and fix the modified-file lists.
@@ -484,7 +484,7 @@ Reviewer lens abbreviations: design = DES, structural = STR, implementation-read
 * **Affected Scope:** D 60, 238-243; F 13, 17; P 194, 204
 * **Discrepancy Description:**
   - D 60 says a call "takes about 10 seconds on average". F 13 measured a bimodal 6 s or 48 s, with about 10 s being effective throughput at concurrency 2 to 4.
-  - F 17's "32,000 calls is 60 to 90 hours" is arithmetically wrong at F's own throughput (81 to 127 hours). P 194's 75 to 117 hours is correct. P 204 copies F verbatim into `docs/STAGE0.md`.
+  - F 17's "32,000 calls is 60 to 90 hours" is arithmetically wrong at F's own throughput (81 to 127 hours). P 194's 75 to 117 hours is correct. P 204 copies F verbatim into `docs/research/STAGE0.md`.
   - The "8% repeat change" is 1 of 12 samples.
   - D 242 cites DSPy facts that are not in F.
   - The Q5 DSPy spike (about 200 calls, conditional plan amendments) is not needed for the research question.
@@ -515,10 +515,10 @@ Reviewer lens abbreviations: design = DES, structural = STR, implementation-read
   - "Goodhart effect" is defined but unused. "Draft 3", "review rounds", `concepts_brief.md`, `archive/`, "the two review reports" and "Scope 1 to 4 in earlier notes" are unexplained to a fresh reader, and P 48 and 69 carry review-round language.
 * **Rationale & Recommendation:** Add a Terms row for each term, or define on first use. Delete the review-history references or make them self-contained.
 
-### N2. `docs/STAGE0.md` duplicates the findings file - Severity: Nit
+### N2. `docs/research/STAGE0.md` duplicates the findings file - Severity: Nit
 * **Reviewer Lens:** STR
 * **Affected Scope:** P 204
-* **Discrepancy Description:** It is said to hold "a copy of `docs/STAGE0_codex_findings.md`", which also carries the F 17 error.
+* **Discrepancy Description:** It is said to hold "a copy of `docs/research/STAGE0_codex_findings.md`", which also carries the F 17 error.
 * **Rationale & Recommendation:** Link instead of copying.
 
 ### N3. The design carries implementation-level detail - Severity: Nit

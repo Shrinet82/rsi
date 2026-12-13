@@ -324,7 +324,7 @@ CallBudget.charge(caller, run_id) -> None             # raises BudgetExceeded
 
 ## Open Questions
 
-Each question is answered in Stage 0 and recorded in `docs/STAGE0.md`. The decision rule is stated here so the answer is applied, not debated.
+Each question is answered in Stage 0 and recorded in `docs/research/STAGE0.md`. The decision rule is stated here so the answer is applied, not debated.
 
 | # | Question | How Stage 0 measures it | If yes | If no |
 | --- | --- | --- | --- | --- |
@@ -431,7 +431,7 @@ Each question is answered in Stage 0 and recorded in `docs/STAGE0.md`. The decis
 
 ### Call budget (provisional until Stage 0)
 
-Per arm, per seed, with 800 stream tickets (40 per week, 20 weeks): arms A and B use 800 calls each; arm C uses 800 calls plus about 5 runs. A run costs 3 candidates × 120 gate-A items + 120 incumbent re-scoring when the incumbent changed + 120 gate-B items + about 6 proposer calls ≈ 600 calls, so about 3,000 for arm C. Audit reads cost 200 tickets × 3 points × 3 arms = 1,800. One seed is about 6,400 calls. Five seeds is about 32,000. Stage 4 sensitivity runs (2 settings × 3 seeds) add about 38,000. If Q3 shows these do not fit in 3 weeks of wall-clock time under the cap, apply this order: (1) reduce Stage 4 seeds to 2; (2) reduce gate sets to 80 each; (3) reduce stream to 15 weeks; (4) switch to a faster model or API key; (5) reduce primary seeds from 5 to 3 and report the wider interval. Each reduction is recorded in `docs/STAGE0.md` before Stage 3 starts.
+Per arm, per seed, with 800 stream tickets (40 per week, 20 weeks): arms A and B use 800 calls each; arm C uses 800 calls plus about 5 runs. A run costs 3 candidates × 120 gate-A items + 120 incumbent re-scoring when the incumbent changed + 120 gate-B items + about 6 proposer calls ≈ 600 calls, so about 3,000 for arm C. Audit reads cost 200 tickets × 3 points × 3 arms = 1,800. One seed is about 6,400 calls. Five seeds is about 32,000. Stage 4 sensitivity runs (2 settings × 3 seeds) add about 38,000. If Q3 shows these do not fit in 3 weeks of wall-clock time under the cap, apply this order: (1) reduce Stage 4 seeds to 2; (2) reduce gate sets to 80 each; (3) reduce stream to 15 weeks; (4) switch to a faster model or API key; (5) reduce primary seeds from 5 to 3 and report the wider interval. Each reduction is recorded in `docs/research/STAGE0.md` before Stage 3 starts.
 
 ### Parameters (single authoritative table)
 
@@ -463,11 +463,11 @@ Paths are relative to the repository root, which is initialized with `git init` 
 
 | Stage | Purpose | Files created | Exit check |
 | --- | --- | --- | --- |
-| 0 | Spike and decisions | `.gitignore`, `pyproject.toml`, `docs/STAGE0.md`, `spikes/codex_probe.py`, `spikes/dspy_engine_probe.py`, `spikes/bugzilla_fetch.py`, `spikes/isolation_probe.sh` | `docs/STAGE0.md` records an answer for Q1 to Q6 and any scale-down |
+| 0 | Spike and decisions | `.gitignore`, `pyproject.toml`, `docs/research/STAGE0.md`, `spikes/codex_probe.py`, `spikes/dspy_engine_probe.py`, `spikes/bugzilla_fetch.py`, `spikes/isolation_probe.sh` | `docs/research/STAGE0.md` records an answer for Q1 to Q6 and any scale-down |
 | 1 | Simulator, bot, ownership rule | `src/rsi/__init__.py`, `src/rsi/interfaces.py`, `src/rsi/db.py`, `src/rsi/config.py`, `src/rsi/providers/codex_cli.py`, `src/rsi/providers/api_key.py`, `src/rsi/providers/fake.py`, `src/rsi/providers/cache.py`, `src/rsi/triage/core.py`, `src/rsi/triage/service.py`, `src/rsi/ownership/team.py`, `src/rsi/ownership/authority.py`, `src/rsi/ownership/admin.py`, `src/rsi/sim/policy.py`, `src/rsi/sim/tickets.py`, `src/rsi/sim/human.py`, `src/rsi/sim/runner.py`, `src/rsi/chat/sim_adapter.py`, `team.yaml`, `prompts/baseline.md`, `prompts/bundles/0001/prompt.md`, `prompts/ACTIVE`, `config/*.yaml` | `pytest tests/stage1` passes; CUJ 1 and 2 pass on the fake provider |
 | 2 | Baselines | `src/rsi/arms/few_shot.py`, `src/rsi/experiment/metrics.py`, `src/rsi/experiment/report.py`, `src/rsi/experiment/audit_reader.py`, `experiment/PREREG.md` | Arms A and B run 20 weeks × 5 seeds on the real provider; baseline joint accuracy ≤ 85% (otherwise there is little to improve and the loop is not tested; stop and rethink the data) |
 | 3 | The loop | `src/rsi/labels/store.py`, `src/rsi/ownership/proposals.py`, `src/rsi/gateway/server.py`, `src/rsi/gateway/budget.py`, `src/rsi/optimizer/propose.py`, `src/rsi/optimizer/redact.py`, `prompts/templates/proposer_summarize.md`, `prompts/templates/proposer_rewrite.md`, `src/rsi/promoter/gate.py`, `src/rsi/promoter/promote.py`, `src/rsi/promoter/revert.py`, `src/rsi/state/kill.py` | CUJ 3 to 7 pass; the power check passes; the headline comparison runs and is reported whichever way it falls |
-| 4 | Robustness, dashboard | `src/rsi/dashboard/app.py`, `src/rsi/dashboard/templates/index.html`, `src/rsi/dashboard/templates/queue.html` | CUJ 8 passes; sensitivity runs complete; the final audit pool is read once and the headline number is written to `docs/RESULTS.md` |
+| 4 | Robustness, dashboard | `src/rsi/dashboard/app.py`, `src/rsi/dashboard/templates/index.html`, `src/rsi/dashboard/templates/queue.html` | CUJ 8 passes; sensitivity runs complete; the final audit pool is read once and the headline number is written to `docs/research/RESULTS.md` |
 | 5 | Meta level (exploratory, only if Stage 3 passed and Q8 is yes) | `src/rsi/meta/propose_meta.py`, `src/rsi/meta/episodes.py`, `config/meta_allowlist.yaml` | Criterion in Parameters evaluated and reported; "recursive" claimed only if it passes |
 | 6 | Real integration | `src/rsi/chat/slack_adapter.py` or `discord_adapter.py`, `src/rsi/tracker/github_adapter.py` | A real thread produces a real issue and an override is captured; dashboard authentication added |
 

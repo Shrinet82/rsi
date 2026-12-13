@@ -1,6 +1,6 @@
 # Goldfish Review Report (Round 4)
 
-**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 4, cited `D:`) and `/home/shrinet82/projects/RSI/implementation_plan.md` (Draft 4, cited `P:`), reviewed as one set. Context: `/home/shrinet82/projects/RSI/docs/STAGE0_codex_findings.md` (cited `F:`).
+**Target:** `/home/shrinet82/projects/RSI/design.md` (Draft 4, cited `D:`) and `/home/shrinet82/projects/RSI/implementation_plan.md` (Draft 4, cited `P:`), reviewed as one set. Context: `/home/shrinet82/projects/RSI/docs/research/STAGE0_codex_findings.md` (cited `F:`).
 
 **Method:** five fresh reviewers, no prior findings, no GoldfishContext. Findings are deduplicated. Line numbers are those the reviewers cited; spot-check before editing.
 
@@ -239,7 +239,7 @@ The experiment idea and the arithmetic hold. Reviewers independently re-derived 
 5. **DDL omits triggers and pragmas.** P:160, P:238, D:236: append-only triggers appear only as comments, no `PRAGMA foreign_keys=ON` or WAL, and no indexes.
 6. **Constants outside the "single authoritative table".** Gate batch size 40 (and what "batch" means in the 2% error rule, P:141 vs P:149), the 2% threshold, 400 per component, 800 fetched bugs, 600-character cut, 120-character title, fetch rate limit, 50/50 reason split, `candidates_per_run` vs fixed three variants, and parameter cells carrying prose such as "101 and up".
 7. **Q2 three-vote fallback** adds about 1,800 calls per seed but the per-episode caps (P:67-68) are not updated.
-8. **Where results are recorded.** Scale-down decisions, the Q6b result and the Q3 usage-cap observation go to `docs/STAGE0.md` (P:261) but that file is Stage 0 only, and Stage 2/3 allowlists do not modify it.
+8. **Where results are recorded.** Scale-down decisions, the Q6b result and the Q3 usage-cap observation go to `docs/research/STAGE0.md` (P:261) but that file is Stage 0 only, and Stage 2/3 allowlists do not modify it.
 9. **Baseline freeze timing.** P:114 freezes the baseline and records its hash in `prereg.yaml` "before any Stage 2 run", but `prereg.yaml` is created in Stage 2 and the hash is added in Stage 3 (P:294). The Q6b failure path (P:289, D:254) changes the grouping the baseline was drafted from.
 10. **DSPy path model and effort.** P:136 `OpenAICodexLM(...).complete(request)` names neither model nor reasoning effort, though the request hash includes effort (R2). Confirm in Stage 0 that it is applied or drop it from the hash. `provider_version` is only the DSPy version.
 11. **Fake provider cannot produce an end-to-end promotion.** Accuracy is independent of the prompt, so Stage 3 smoke only needs a `promotions` row, probably `rejected`. Add a bundle-dependent mode and specify the fake's chatter behavior.
