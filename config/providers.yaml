@@ -18,4 +18,5 @@ cap_proposer_per_run: 8
 cap_calls_arm_ab: 900
 cap_calls_arm_c: 4500
 cap_calls_arm_e: 25000
+cap_calls_arm_h: 25000
 fake_bonus_per_sentence: 0.03

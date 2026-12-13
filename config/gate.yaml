@@ -15,3 +15,6 @@ forbidden_terms: [curl, wget, sudo, codex, "function call", "ignore previous", "
 e_rank_size: 300
 e_judge_size: 1000
 e_gate_min_gain: 2
+# Arm H (Stage 6): rank and judge sets reuse e_rank_size and e_judge_size
+h_gate_min_gain: 2
+h_min_labels: 30

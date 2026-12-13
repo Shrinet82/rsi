@@ -80,8 +80,9 @@ class AuditReader:
         if self.is_complete(conn, set_name):
             log(conn, "audit_reader", "audit_refused", f"{set_name} already read")
             raise AuditRefused(f"{set_name} already read")
+        block = self.cfg.get("audit_block", 0)
         if self._primary() and any(e["arm"] == self.arm and e["seed"] == self.seed and e["set"] == set_name
-                                   for e in _ledger_entries(self.ledger)):
+                                   and e.get("audit_block", 0) == block for e in _ledger_entries(self.ledger)):
             log(conn, "audit_reader", "audit_refused", f"{set_name} already in the ledger")
             raise AuditRefused(f"{set_name} of {self.arm} seed {self.seed} is already in the ledger")
         items = self.bundle.sets[set_name]
@@ -108,5 +109,8 @@ class AuditReader:
             log(conn, "audit_reader", "audit_complete", set_name, end)
         self.ledger.parent.mkdir(parents=True, exist_ok=True)
         with self.ledger.open("a") as f:
-            f.write(json.dumps({"experiment_id": self.experiment_id, "arm": self.arm, "seed": self.seed, "set": set_name, "time": end}) + "\n")
+            entry = {"experiment_id": self.experiment_id, "arm": self.arm, "seed": self.seed, "set": set_name, "time": end}
+            if self.cfg.get("audit_block", 0):
+                entry["audit_block"] = self.cfg.audit_block
+            f.write(json.dumps(entry) + "\n")
         return written

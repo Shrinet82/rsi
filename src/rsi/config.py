@@ -12,7 +12,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_FILES = ("experiment.yaml", "gate.yaml", "providers.yaml", "prereg.yaml")
-PROFILES = ("small",)
+PROFILES = ("small", "long")
 
 
 class ConfigError(Exception):

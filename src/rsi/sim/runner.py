@@ -26,9 +26,11 @@ from rsi.interfaces import (
 from rsi.optimizer.propose import ProposerFailed, propose
 from rsi.optimizer.propose_retrieval import propose_settings
 from rsi.arms.few_shot import make_arm_b
+from rsi.arms import hybrid as hy
 from rsi.arms import retrieval_config as rc
 from rsi.arms.tfidf_ref import TfidfClassifier
 from rsi.experiment.audit_reader import AuditReader
+from rsi.experiment.stats import paired_bootstrap
 from rsi.ownership import admin, authority, labels
 from rsi.ownership.team import Team, TeamHistory, load_team
 from rsi.ownership.optimizer_input import build_input
@@ -48,9 +50,12 @@ from rsi.triage.core import LLMClassifier
 from rsi.triage.prompt import TemplateError, editable_region
 from rsi.triage.service import TriageService
 
-SUPPORTED_ARMS = ("A", "B", "C", "D", "E")
+SUPPORTED_ARMS = ("A", "B", "C", "D", "E", "H")
 EXPLORE_PREFIX = "explore-"
 FREEZE_TAG = "prereg-v1"
+HYBRID_TAG = "prereg-v2"
+HYBRID_ID = "hybrid"
+HYBRID_ARMS = {"B", "D", "H"}
 
 
 class FreezeError(Exception):
@@ -128,7 +133,9 @@ class Runner:
         ledger = self.repo / "runs" / "audit_ledger.jsonl"
         if not ledger.exists():
             return False
-        return any(json.loads(x)["arm"] == arm and json.loads(x)["seed"] == seed for x in ledger.read_text().splitlines() if x.strip())
+        block = self.cfg.get("audit_block", 0)
+        entries = [json.loads(x) for x in ledger.read_text().splitlines() if x.strip()]
+        return any(e["arm"] == arm and e["seed"] == seed and e.get("audit_block", 0) == block for e in entries)
 
     def _git_commit(self) -> str | None:
         try:
@@ -154,7 +161,8 @@ class Runner:
             with Tx(conn):
                 admin.init_team(root, self.repo / "data" / "team_v1.yaml", conn, cfg.admin_actor, cfg.week1_start)
                 promote.init_bundle(root, self.repo / "prompts" / "baseline.md", conn, cfg.week1_start,
-                                    files={rc.FILE_NAME: rc.ARM_B.to_json()} if name == "E" else None)
+                                    files={"E": {rc.FILE_NAME: rc.ARM_B.to_json()},
+                                           "H": {hy.FILE_NAME: hy.HybridSettings().to_json()}}.get(name))
                 ident = {"model": "tfidf", "provider_version": "scikit-learn"} if name == "D" else provider.identity(_probe_request(episode_id))
                 insert(conn, "episodes", episode_id=episode_id, experiment_id=self.experiment_id, arm=name, seed=seed,
                        status="running", sim_position=None, dataset_hash=dhash, git_commit=self._git_commit(),
@@ -174,6 +182,9 @@ class Runner:
             clf = make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars)
         elif name == "E":  # arm B's prompt and retrieval; the loop evolves the retrieval settings
             clf = rc.make_arm_e(provider, spec, _settings(root))
+        elif name == "H":  # arm B plus a learner from the corrections; the loop tunes when to trust the learner
+            clf = hy.HybridClassifier(make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars), hy.Learner(cfg.h_min_labels),
+                                      _hybrid_settings(root), spec.prompt_ref)
         else:
             clf = TfidfClassifier(cfg.week1_start, cfg.tfidf_min_labels)
         service = TriageService(conn, clf, chat, cfg.workers if "workers" in cfg else 8)
@@ -190,7 +201,7 @@ class Runner:
         base_exp = "headline" if self.experiment_id.startswith(EXPLORE_PREFIX) else self.experiment_id
         bundle = sets.ensure_sets(tickets, cfg, seed, base_exp, dhash, self.repo / "data" / "sets")
         extra = (sets.ensure_extra_sets(tickets, cfg, seed, bundle, self.experiment_id, dhash, self.repo / "data" / "sets")
-                 if "E" in arms else {})
+                 if {"E", "H"} & set(arms) else {})
         stream = sets.build_stream(bundle.sets["stream"], load_chatter(self.repo / "data" / "chatter.txt"), cfg, seed)
         history = TeamHistory.from_data(self.repo / "data", self.drift_time)
         policy = PolicySet.from_data(self.repo / "data", self.drift_time)
@@ -241,7 +252,7 @@ class Runner:
                     day_date = fmt_time(start + timedelta(days=d))[:10]
                     if done is None or day_date > done:
                         self._process_day(arm, provider, human, history, policy, d, by_day.get(d, []), start)
-                    if arm.name in ("C", "E"):
+                    if arm.name in ("C", "E", "H"):
                         self._maybe_attempt(arm, provider, history, policy, bundle, oracle, d, start)
                     self._audit(arm, readers[arm.name], d)
             status = "done"
@@ -363,6 +374,8 @@ class Runner:
         if self._trigger(arm, d, day_end):
             if arm.name == "E":
                 self._attempt_e(arm, provider, policy, oracle, day_end)
+            elif arm.name == "H":
+                self._attempt_h(arm, provider, policy, oracle, day_end)
             else:
                 self._attempt(arm, provider, history, policy, bundle, oracle, day_end)
 
@@ -555,6 +568,97 @@ class Runner:
                 raise
         self._finish_attempt(arm, run_id, status, label_ids if status in ("promoted", "rejected") else [], provider.calls[arm.episode_id] - calls_before)
 
+    # ---- step 6 for arm H: tune the two thresholds ---------------------------------------------------------
+    def _attempt_h(self, arm: Arm, provider: CachedProvider, policy: PolicySet, oracle: Oracle, now: str) -> None:
+        """Score the LLM part once on the rank and judge sets, refit the learner on the current labels, search the threshold
+        grid on the rank set at no model cost, and confirm the best pair against the incumbent pair on the judge set."""
+        cfg, conn = self.cfg, arm.conn
+        n = self._attempts(conn)[0] + 1
+        run_id = f"r_{arm.episode_id}_{n}"
+        incumbent = PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root))
+        inc_settings = _hybrid_settings(arm.root)
+        calls_before = provider.calls[arm.episode_id]
+        with Tx(conn):
+            if conn.execute("SELECT 1 FROM improvement_runs WHERE run_id=?", (run_id,)).fetchone():
+                conn.execute("UPDATE improvement_runs SET status='running', started_sim_time=? WHERE run_id=?", (now, run_id))
+            else:
+                insert(conn, "improvement_runs", run_id=run_id, attempt=n, started_sim_time=now, status="running")
+        status = "failed"
+        used = {r[0] for r in conn.execute("SELECT label_id FROM label_uses")}
+        current = labels.current_labels(conn, arm.team)
+        label_ids = [lab["label_id"] for lab in current if lab["label_id"] not in used]
+        version = arm.team.version
+        pol = policy.by_version(version)
+        workers = cfg.workers if "workers" in cfg else 8
+        areas = list(arm.team.areas)
+
+        def truth_fn(it: dict) -> Truth:
+            ans = pol.answer(it["component"], it["severity"])
+            return Truth(ans[0], ans[1], None, False) if ans else Truth(None, None, None, False)
+
+        def ctx_for() -> ClassifyContext:
+            return ClassifyContext(now, arm.team, version, arm.episode_id, run_id=run_id, caller="gate", labels_view=lambda: current)
+
+        try:
+            llm = make_arm_b(provider, incumbent, cfg.fewshot_k, cfg.example_chars)
+            learner = hy.Learner(cfg.h_min_labels)
+            learner.fit(current)
+            scored: dict[str, tuple[list[dict], list[hy.Prediction]]] = {}
+            for key, kind, set_name in (("e_rank", "gate_a", f"h_rank_{run_id}"), ("e_judge", "gate_b", f"h_judge_{run_id}")):
+                items = self.extra_sets[key]
+                with oracle.forced_version(version):
+                    rows = [dict(r) for r in score_missing(conn, llm, items, kind, set_name, "llm", run_id, ctx_for(), truth_fn, cfg,
+                                                           workers, self.repo)]
+                text = {it["message_id"]: it["text"] for it in items}
+                scored[key] = (rows, learner.predict([text[r["message_id"]] for r in rows]))
+            rank_rows, rank_preds = scored["e_rank"]
+            best, best_acc = hy.search(rank_rows, rank_preds, areas)
+            inc_oks = hy.joint_oks(rank_rows, rank_preds, inc_settings, areas)
+            gate_a = {"n": len(rank_rows), "incumbent": json.loads(inc_settings.to_json()), "incumbent_accuracy": sum(inc_oks) / max(len(inc_oks), 1),
+                      "best": json.loads(best.to_json()), "best_accuracy": best_acc, "learner_trained": learner.trained,
+                      "labels": len(current)}
+            if best == inc_settings:
+                status = "rejected"
+                with Tx(conn):
+                    promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, gate_a_scores=gate_a, reason="incumbent_best")
+            else:
+                judge_rows, judge_preds = scored["e_judge"]
+                new = hy.joint_oks(judge_rows, judge_preds, best, areas)
+                old = hy.joint_oks(judge_rows, judge_preds, inc_settings, areas)
+                boot = paired_bootstrap([[float(a - b) for a, b in zip(new, old)]], cfg.gate_resamples, cfg.gate_bootstrap_seed)
+                gain = 100.0 * boot.mean
+                passed = gain >= cfg.h_gate_min_gain and boot.p < cfg.gate_alpha
+                gate_b = {"n": len(judge_rows), "incumbent": sum(old) / max(len(old), 1), "candidate": sum(new) / max(len(new), 1),
+                          "gain": gain, "p": boot.p}
+                if passed:
+                    promote.promote(arm.root, conn, run_id, "grid", "thresholds", incumbent.text, incumbent.prompt_ref, f"h_rank_{run_id}",
+                                    gate_a, gate_b, now, kill_root=self.repo, files={hy.FILE_NAME: best.to_json()})
+                    old_clf = arm.classifier
+                    arm.classifier = hy.HybridClassifier(old_clf.llm, old_clf.learner, best, promote.read_active(arm.root))
+                    arm.service.classifier = arm.classifier
+                    status = "promoted"
+                else:
+                    status = "rejected"
+                    with Tx(conn):
+                        promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, candidate_id="grid",
+                                               gate_a_scores=gate_a, gate_b_gain=gain, gate_b_p=boot.p,
+                                               reason="gain_below_minimum" if gain < cfg.h_gate_min_gain else "not_significant")
+        except KillRefused:
+            status = "halted"
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "halted", incumbent.prompt_ref, now, reason="kill")
+        except ProviderPaused:
+            with Tx(conn):
+                conn.execute("UPDATE improvement_runs SET status='interrupted' WHERE run_id=?", (run_id,))
+            raise
+        except (ScoringAborted, ProviderError, BudgetExceeded) as e:
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "failed", incumbent.prompt_ref, now, reason=f"{type(e).__name__}: {e}"[:200])
+            if isinstance(e, BudgetExceeded):
+                self._finish_attempt(arm, run_id, "failed", [], provider.calls[arm.episode_id] - calls_before)
+                raise
+        self._finish_attempt(arm, run_id, status, label_ids if status in ("promoted", "rejected") else [], provider.calls[arm.episode_id] - calls_before)
+
     def _finish_attempt(self, arm: Arm, run_id: str, status: str, consumed: list[str], calls: int) -> None:
         """Close the attempt's row; a promoted or rejected attempt consumes the labels it read."""
         with Tx(arm.conn):
@@ -597,7 +701,7 @@ def _git(repo: Path, *args: str) -> tuple[int, str]:
 
 
 def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str], seeds: list[int],
-                 arms: list[str] | None = None) -> None:
+                 arms: list[str] | None = None, profile: str | None = None) -> None:
     """Primary seeds run only as `headline`, with a real provider, no override flags, from the clean tagged tree whose
     frozen data files still match the hashes in config/prereg.yaml. An exploratory id (`explore-...`) may run arm E
     alone on primary seeds under the same rules except the tag. Raises FreezeError listing every problem."""
@@ -606,7 +710,14 @@ def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str]
         return
     problems: list[str] = []
     explore = experiment_id.startswith(EXPLORE_PREFIX)
-    if explore:
+    hybrid = experiment_id == HYBRID_ID
+    if hybrid:
+        if not arms or not set(arms) <= HYBRID_ARMS:
+            problems.append("the hybrid experiment on primary seeds runs only arms B, D and H")
+        if profile != "long":
+            problems.append("the hybrid experiment needs --profile long")
+        flags = [f for f in flags if f != "--profile"]
+    elif explore:
         if arms != ["E"]:
             problems.append("an explore- experiment on primary seeds runs arm E alone")
     elif experiment_id != "headline":
@@ -618,8 +729,9 @@ def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str]
     if flags:
         problems.append("override flags are refused for primary seeds: " + ", ".join(flags))
     code, tag = _git(repo, "describe", "--exact-match", "--tags", "HEAD")
-    if not explore and (code != 0 or tag != FREEZE_TAG):
-        problems.append(f"HEAD is not the tag {FREEZE_TAG}")
+    want_tag = HYBRID_TAG if hybrid else FREEZE_TAG
+    if not explore and (code != 0 or tag != want_tag):
+        problems.append(f"HEAD is not the tag {want_tag}")
     code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
     if code != 0 or dirty:
         problems.append("the working tree has tracked changes")
@@ -634,6 +746,11 @@ def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str]
 def _settings(root: Path) -> rc.RetrievalConfig:
     """Arm E's active retrieval settings (the `retrieval.json` of the ACTIVE bundle)."""
     return rc.clamp(json.loads((promote.bundle_dir(root, promote.read_active(root)) / rc.FILE_NAME).read_text()))
+
+
+def _hybrid_settings(root: Path) -> hy.HybridSettings:
+    """Arm H's active thresholds (the `hybrid.json` of the ACTIVE bundle)."""
+    return hy.HybridSettings.from_dict(json.loads((promote.bundle_dir(root, promote.read_active(root)) / hy.FILE_NAME).read_text()))
 
 
 def _probe_request(episode_id: str):
@@ -669,7 +786,7 @@ def main(argv: list[str] | None = None) -> int:
         ("--set", bool(a.overrides)), ("--dataset", a.dataset != str(REPO_ROOT / "data" / "tickets.jsonl")),
         ("--fake-accuracy", a.fake_accuracy != 0.55), ("--inject-adversarial", a.inject_adversarial), ("--reset", a.reset)) if given]
     try:
-        check_freeze(REPO_ROOT, a.experiment_id, a.provider, flags, seeds, arms)
+        check_freeze(REPO_ROOT, a.experiment_id, a.provider, flags, seeds, arms, a.profile)
     except FreezeError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 3

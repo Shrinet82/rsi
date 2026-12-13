@@ -1,5 +1,6 @@
 # Simulation, human model, triage-arm and dataset parameters (implementation_plan.md section 2).
 audit_global_seed: 20261211
+audit_block: 0  # which reserved block of the global audit order a primary experiment reads (headline 0, hybrid 1)
 audits_enabled: true
 dev_seeds: [101, 102, 103]
 week1_start: "2027-01-04T00:00:00"
@@ -62,3 +63,15 @@ small:
   e_rank_size: 10
   e_judge_size: 24
   e_gate_min_gain: 1
+# The Stage 6 hybrid experiment (implementation_plan.md section 11): a long stream, arm C's gate sets not drawn.
+long:
+  weeks: 45
+  drift_week: 23
+  tickets_per_week: 100
+  chatter_per_week: 6
+  gate_a_size: 0
+  gate_b_size: 0
+  max_runs_per_episode: 12
+  trigger_min_gap_weeks: 4
+  audit_block: 1
+  cap_calls_arm_ab: 6000

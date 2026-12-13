@@ -37,7 +37,17 @@ def _params(cfg: Config, seed: int, dataset_hash: str) -> dict:
             "seeds_primary", "audit_global_seed", "near_dup_cosine")
     p = {k: getattr(cfg, k) for k in keys}
     p.update(seed=seed, dataset_hash=dataset_hash)
+    if cfg.get("audit_block", 0):  # absent for block 0, so the headline's manifests keep their hash
+        p["audit_block"] = cfg.audit_block
     return p
+
+
+def reserved_range(cfg: Config) -> tuple[int, int]:
+    """Positions in the global audit order reserved for the primary audit sets of this experiment's block. Block 0 is the
+    headline's; a later experiment reads a fresh block, and only its own block is reserved."""
+    size = cfg.seeds_primary * 2 * cfg.audit_size
+    lo = cfg.get("audit_block", 0) * size
+    return lo, lo + size
 
 
 def _hash(p: dict) -> str:
@@ -50,7 +60,8 @@ def _draw(tickets: list[dict], cfg: Config, seed: int) -> dict[str, list[dict]]:
     primary = 1 <= seed <= cfg.seeds_primary
     order = list(range(n))
     random.Random(cfg.audit_global_seed).shuffle(order)
-    reserved = cfg.seeds_primary * 2 * a
+    r_lo, r_hi = reserved_range(cfg)
+    reserved = r_hi - r_lo
     sizes = {
         "stream": cfg.weeks * cfg.tickets_per_week,
         "gate_a_v1": cfg.gate_a_size,
@@ -58,7 +69,7 @@ def _draw(tickets: list[dict], cfg: Config, seed: int) -> dict[str, list[dict]]:
         "gate_b_pool": cfg.max_runs_per_episode * cfg.gate_b_size,
     }
     needed = sum(sizes.values()) + (0 if primary else 2 * a)
-    if n - reserved < needed or (primary and n < reserved):
+    if n - reserved < needed or (primary and n < r_hi):
         raise DatasetTooSmall(needed + reserved, n)
 
     matrix = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit_transform([t["text"] for t in tickets])
@@ -78,10 +89,10 @@ def _draw(tickets: list[dict], cfg: Config, seed: int) -> dict[str, list[dict]]:
         chosen[name].append(idx)
         return True
 
-    for i in order[:reserved]:
+    for i in order[r_lo:r_hi]:
         taken[i] = True  # reserved for primary audit sets; never used by any other set
     if primary:
-        base = (seed - 1) * 2 * a
+        base = r_lo + (seed - 1) * 2 * a
         for name, lo in (("audit_pre", base), ("audit_post", base + a)):
             for i in order[lo : lo + a]:
                 chosen[name].append(i)
@@ -171,7 +182,8 @@ def ensure_extra_sets(tickets: list[dict], cfg: Config, seed: int, base: SetBund
     n = len(tickets)
     order = list(range(n))
     random.Random(cfg.audit_global_seed).shuffle(order)
-    reserved = set(order[: cfg.seeds_primary * 2 * cfg.audit_size])
+    r_lo, r_hi = reserved_range(cfg)
+    reserved = set(order[r_lo:r_hi])
     used_ids = {t["message_id"] for rows in base.sets.values() for t in rows}
     selected = [i for i, t in enumerate(tickets) if t["message_id"] in used_ids]
     matrix = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit_transform([t["text"] for t in tickets])
