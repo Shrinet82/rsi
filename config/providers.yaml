@@ -6,7 +6,8 @@ max_tokens_classifier: 200
 max_tokens_proposer: 800
 aws_profile: new-account
 aws_region: us-east-1
-workers: 8
+aws_regions: [us-east-1, us-west-2]  # same model via the us. profile; each region has its own 200 requests per minute (us-east-2: account not yet verified)
+workers: 7
 call_timeout_s: 60
 provider_retries: 3
 cost_cap_usd: 25

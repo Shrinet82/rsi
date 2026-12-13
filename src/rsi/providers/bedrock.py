@@ -1,6 +1,8 @@
 """AWS Bedrock Converse provider (the default). Temperature 0; the model has no tools or file access."""
 from __future__ import annotations
 
+import itertools
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any, Callable
@@ -19,14 +21,28 @@ CONFIG_ERRORS = {"ResourceNotFoundException", "ValidationException"}
 
 
 class BedrockProvider:
-    def __init__(self, cfg: Config, client: Any = None, sleep: Callable[[float], None] = time.sleep):
+    """Calls go round-robin over one client per region in `aws_regions` (each region has its own request quota); a
+    failed attempt retries in the next region. The region only routes the call: model and identity do not change."""
+
+    def __init__(self, cfg: Config, client: Any = None, sleep: Callable[[float], None] = time.sleep, clients: list[Any] | None = None):
         self.cfg = cfg
         self.sleep = sleep
-        if client is None:
-            sess = boto3.Session(profile_name=cfg.aws_profile, region_name=cfg.aws_region)
-            client = sess.client("bedrock-runtime", config=BotoConfig(retries={"max_attempts": 1}, read_timeout=cfg.call_timeout_s))
-        self.client = client
+        if clients is None:
+            if client is not None:
+                clients = [client]
+            else:
+                boto = BotoConfig(retries={"max_attempts": 1}, read_timeout=cfg.call_timeout_s, max_pool_connections=cfg.get("workers", 10) + 2)
+                clients = [boto3.Session(profile_name=cfg.aws_profile, region_name=r).client("bedrock-runtime", config=boto)
+                           for r in cfg.get("aws_regions") or [cfg.aws_region]]
+        self.clients = clients
+        self.client = clients[0]
+        self._next = itertools.count()
+        self._lock = threading.Lock()
         self.version = f"boto3 {boto3.__version__}"
+
+    def _client(self) -> Any:
+        with self._lock:
+            return self.clients[next(self._next) % len(self.clients)]
 
     def _model_and_tokens(self, request: ModelRequest) -> tuple[str, int]:
         if request.caller == "proposer":
@@ -48,7 +64,7 @@ class BedrockProvider:
         for attempt in range(retries + 1):
             t0 = time.time()
             try:
-                r = self.client.converse(
+                r = self._client().converse(
                     modelId=model,
                     system=[{"text": request.system}],
                     messages=[{"role": "user", "content": [{"text": request.user}]}],

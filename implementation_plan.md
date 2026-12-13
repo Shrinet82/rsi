@@ -430,3 +430,7 @@ CREATE TABLE calls (
 | `src/rsi/experiment/explore_e.py` | new: E against the headline arms, same audit metric and bootstrap |
 | `tests/stage5/` | new: `test_retrieval_config.py`, `test_propose_retrieval.py`, `test_extra_sets.py`, `test_arm_e.py`, `test_explore_guard.py`, `test_explore_e.py` |
 | `docs/EXPLORE_E.md` | new: results and limits |
+| `src/rsi/providers/bedrock.py` | (added 2026-12-13) spread calls round-robin over `aws_regions`, a failed attempt retries in the next region |
+| `tests/stage5/test_bedrock_regions.py` | (added 2026-12-13) round-robin order, retry moves to the next region, identity unchanged |
+
+**Throughput (added 2026-12-13):** the account's quota is 200 cross-region requests per minute for Nova Lite in each source region (us-east-1, us-east-2, us-west-2 measured), and the runs were capped at exactly 200 per minute. `aws_regions` lists us-east-1 and us-west-2 (us-east-2 refused calls on 2026-12-13: the account is still being verified there); `workers` goes from 8 to 7 (about 1 s per call, so about 400 per minute, the two regions' combined quota), about twice the old speed. The region is routing only: the model, identity and cache keys are unchanged, so cached calls and results stay valid.
