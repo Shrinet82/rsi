@@ -46,7 +46,7 @@ func get(h http.Handler, host, path string) *httptest.ResponseRecorder {
 
 func TestHostCheck(t *testing.T) {
 	h := newTestServer(t)
-	if rec := get(h, "rsi.test:8080", "/"); rec.Code != http.StatusOK {
+	if rec := get(h, "rsi.test:8080", "/login"); rec.Code != http.StatusOK {
 		t.Fatalf("right host: %d", rec.Code)
 	}
 	for _, host := range []string{"evil.test", "rsi.test", "127.0.0.1:8080"} {
@@ -64,7 +64,7 @@ func TestHostCheck(t *testing.T) {
 
 func TestCSPHeader(t *testing.T) {
 	h := newTestServer(t)
-	for _, path := range []string{"/", "/healthz", "/static/app.css"} {
+	for _, path := range []string{"/", "/login", "/healthz", "/static/app.css"} {
 		rec := get(h, "rsi.test:8080", path)
 		if got := rec.Header().Get("Content-Security-Policy"); got != CSP {
 			t.Errorf("%s: CSP %q", path, got)
@@ -73,7 +73,7 @@ func TestCSPHeader(t *testing.T) {
 			t.Errorf("%s: missing nosniff", path)
 		}
 	}
-	if !strings.Contains(get(h, "rsi.test:8080", "/").Body.String(), `href="/static/app.css"`) {
+	if !strings.Contains(get(h, "rsi.test:8080", "/login").Body.String(), `href="/static/app.css"`) {
 		t.Error("layout does not link the stylesheet")
 	}
 }

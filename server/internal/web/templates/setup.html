@@ -1,0 +1,18 @@
+{{define "content"}}
+<section class="card narrow">
+  <h1>Set up RSI</h1>
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if index .Form "token"}}
+  <p>Create the first administrator account. This link works once.</p>
+  <form method="post" action="/setup" class="stack">
+    <input type="hidden" name="token" value="{{index .Form "token"}}">
+    <label>Your name <input name="name" value="{{index .Form "name"}}" maxlength="100" autocomplete="name" required autofocus></label>
+    <label>Email <input type="email" name="email" value="{{index .Form "email"}}" autocomplete="username" required></label>
+    <label>Password <span class="hint">at least 12 characters</span>
+      <input type="password" name="password" minlength="12" autocomplete="new-password" required></label>
+    <label>Repeat password <input type="password" name="password2" minlength="12" autocomplete="new-password" required></label>
+    <button type="submit">Create admin and sign in</button>
+  </form>
+  {{end}}
+</section>
+{{end}}

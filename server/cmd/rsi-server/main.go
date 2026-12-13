@@ -2,6 +2,7 @@
 //
 //	rsi-server serve        migrate, then serve on RSI_LISTEN
 //	rsi-server migrate      apply pending migrations and exit
+//	rsi-server setup-link   print a fresh first-admin setup link (only while no admin exists)
 //	rsi-server backup       write an online backup to <RSI_DATA_DIR>/backups
 //	rsi-server healthcheck  exit 0 if /healthz answers on the local listener (for container healthchecks)
 package main
@@ -64,7 +65,24 @@ func run(cmd string) error {
 		if cmd == "migrate" {
 			return nil
 		}
+		link, err := web.SetupLink(ctx, st, cfg.BaseURL.String(), time.Now())
+		if err != nil {
+			return err
+		}
+		if link != "" { // the one secret ever logged: it is how the first admin gets in (valid 24 h, single use)
+			log.Info("no admin yet; open the setup link once", "setup link", link)
+		}
 		return serve(ctx, cfg, st, log)
+	case "setup-link":
+		link, err := web.SetupLink(ctx, st, cfg.BaseURL.String(), time.Now())
+		if err != nil {
+			return err
+		}
+		if link == "" {
+			return errors.New("an admin already exists; no setup link is needed")
+		}
+		fmt.Println(link)
+		return nil
 	case "backup":
 		path, err := st.Backup(ctx)
 		if err == nil {
@@ -72,7 +90,7 @@ func run(cmd string) error {
 		}
 		return err
 	default:
-		return fmt.Errorf("unknown command %q (serve, migrate, backup, healthcheck)", cmd)
+		return fmt.Errorf("unknown command %q (serve, migrate, setup-link, backup, healthcheck)", cmd)
 	}
 }
 

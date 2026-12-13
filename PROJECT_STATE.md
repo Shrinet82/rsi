@@ -93,7 +93,8 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 ## Stage 8 (2026-12-13): self-hosted agentic ticket system, Go service + Python brain
 - Design: `docs/process/product_design.md` Draft 3 (after goldfish rounds 1 and 2: `goldfish_review_product.md`, `_r2.md`). The user chose Go + Python brain, then "Draft 3, then build".
 - Milestone 1a DONE: Go 1.27 server skeleton in `server/` (config, store with migrations and backups, web with Host check and CSP, `/healthz`), `deploy/` (distroless image of 16.9 MB, compose), CI (`.github/workflows/ci.yml`), `Makefile` (Go runs in Docker; the host has Go 1.18).
-- Next: milestone 1b (setup link, login, sessions, CSRF), then milestone 2 (the brain).
+- Milestone 1b DONE: `server/internal/auth` (argon2id with a 2-hash cap, setup/one-time tokens, sessions with idle and absolute expiry and rotation at login, CSRF and Origin checks, login throttling, client IP via trusted proxies), setup/login/logout pages, the setup link logged at start and `rsi-server setup-link`. Verified end to end in Docker; CI smoke signs in. The common-password list is hand-written (12+ character patterns) instead of a SecLists download.
+- Next: milestone 2 (the brain: `rsi.brain`, the contract, `ticket_mode`).
 
 ## Open items for the user
 - Gate power at team scale (review r2 M6): settle the numbers before milestone 4.

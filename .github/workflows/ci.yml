@@ -54,5 +54,13 @@ jobs:
       - name: a foreign Host header is refused
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' http://localhost:8080/)" = 421
+      - name: setup link, first admin, signed-in home page
+        run: |
+          link=$(docker compose -f deploy/docker-compose.yml logs rsi-server | grep -o '"setup link":"[^"]*"' | cut -d'"' -f4)
+          test -n "$link"
+          curl -fsS -c jar -b jar -o /dev/null -H "Origin: http://localhost:8080" --data-urlencode "token=${link#*token=}" \
+            -d "name=CI Admin&email=ci@example.com&password=tangerine-orbit-74&password2=tangerine-orbit-74" \
+            http://localhost:8080/setup
+          curl -fsS -b jar http://localhost:8080/ | grep -q "Welcome, CI Admin"
       - if: always()
         run: docker compose -f deploy/docker-compose.yml down -v
