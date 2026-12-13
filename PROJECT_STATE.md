@@ -79,6 +79,10 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Stream joint accuracy: B 42.5%, H 44.4%, D 34.8%. Last 500 tickets: B 41.4%, H 46.3%, D 40.1%. Audit (150 items each): pre-drift B 54.7% / H 59.3%; post-drift B 49.3% / H 53.3%.
 - The learner overrode priority on 21% of tickets and area on 1%.
 - One seed with 150-item audits: suggestive, not evidence. Pass Rule needs +4 points mean over 5 seeds.
+- Offline replay of the pilot (no model calls; B's stored LLM answers plus H's corrections; 2,438 post-drift stream tickets). The current learner gives +2.9 points post-drift, matching the real run (H 47.4% vs B 44.3%, +3.1). The 150-item audit's +4.0 was partly luck.
+  - Dropping or down-weighting pre-drift corrections makes it worse (+0.7 to +1.0): volume beats freshness.
+  - The area learner is weak after the drift (44.8% vs the LLM's 72.2%), so area is not a lever.
+  - Expected 5-seed gain is about +3, below the +4 bar. Estimated chance of passing is about 25%.
 - Next, only on the user's yes: tag `prereg-v2` on a clean tree, then `uv run python -m rsi.sim.runner --experiment-id hybrid --arms B,D,H --seeds 1,2,3,4,5 --profile long --provider bedrock` (about 6 hours, about $8).
 
 ## Open items for the user
