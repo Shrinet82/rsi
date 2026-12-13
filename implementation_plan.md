@@ -434,3 +434,30 @@ CREATE TABLE calls (
 | `tests/stage5/test_bedrock_regions.py` | (added 2026-12-13) round-robin order, retry moves to the next region, identity unchanged |
 
 **Throughput (added 2026-12-13):** the account's quota is 200 cross-region requests per minute for Nova Lite in each source region (us-east-1, us-east-2, us-west-2 measured), and the runs were capped at exactly 200 per minute. `aws_regions` lists us-east-1 and us-west-2 (us-east-2 refused calls on 2026-12-13: the account is still being verified there); `workers` goes from 8 to 7 (about 1 s per call, so about 400 per minute, the two regions' combined quota), about twice the old speed. The region is routing only: the model, identity and cache keys are unchanged, so cached calls and results stay valid.
+
+## 11. Stage 6 (PROPOSED 2026-12-13, not approved): arm H, a hybrid that learns from corrections
+
+**Why:** the diagnostic (`PROJECT_STATE.md`) showed the task has headroom (a text model trained on many labels reaches 57% joint against the LLM arms' 38%), but a learner needs about 500 labels to match the LLM and 2,000 to reach about 51%. Episodes so far gave about 170 labels (0.34 per ticket), so no loop could find gains. Arm H tests the user's claim directly: a system that keeps learning from corrections gets better as volume grows, and the gate keeps it safe.
+
+**Arm H:**
+- Two parts: the LLM part is arm B unchanged (frozen prompt, 8 retrieved current labels); the learned part L is arm D's model (TF-IDF plus logistic regression per field, area and priority) retrained every simulated day on current labels (the staleness rule drops retired areas after the drift).
+- Per ticket and per field: use L's answer when L's probability for its answer is at least that field's threshold (`tau_area`, `tau_priority`), else the LLM's. Owner follows the area. When both fields are confident, the LLM is not called (cost falls as L improves).
+- Start: both thresholds 1.01 (never trust L), so H begins identical to B.
+- The improver is an exact search, not a language model: each attempt retrains L, scores the LLM part once on the rank set (300) and judge set (1,000), then evaluates a fixed grid of threshold pairs (0.5 to 1.01 in steps of 0.05, both fields) on the rank set at no extra model cost; the best pair is confirmed against the incumbent pair on the judge set (gain at least 2 points, p below 0.05), then the ACTIVE settings move. Kill file, bundles and rollback as arm E.
+- Trigger: every 4 simulated weeks (at least 15 fresh labels), at most 12 attempts.
+
+**Experiment `hybrid` (pre-registered before any primary seed runs, tag `prereg-v2`):**
+- Arms B, D and H on seeds 1 to 5, one long stream per seed: 45 weeks at 100 tickets a week (4,500 tickets, about 1,500 labels), drift at week 23. A and C are not rerun (they never beat B).
+- Primary result: post-drift audit (150 per seed, the same reserved audit block) H minus B at least 4 points with one-sided paired bootstrap p below 0.05 and H better on at least 4 of 5 seeds (the headline Pass Rule with H in C's place).
+- Secondary (reported, not pass or fail): stream joint accuracy per 5-week window for B, D and H (the learning curve); recovery after the drift; share of tickets answered without an LLM call; thresholds over time.
+- Expected from the diagnostic: H near B early, then above B as labels pass about 500; about 45 to 50% by the end against B's 38%. A fail is reported as plainly as a pass.
+
+**Dataset check:** each seed needs 4,500 stream + 1,300 gate + its 300 reserved audit tickets out of 8,578 (7,078 outside the reserved block); the runner already refuses with `DatasetTooSmall` if the near-duplicate rule leaves too few.
+
+**Budget and time (measured rates: 438 calls a minute over two regions, $0.000077 a call):** per seed about 4,500 (B) + about 3,000 (H, falling over time) + 12 attempts x 1,300 (gate) + 300 (audits) = about 23,500 calls, about 55 minutes and $1.80; 5 seeds about 4.5 hours and $9; one development pilot seed first, about 1 hour and $2. Build about 10 to 12 blocks (5 to 6 hours).
+
+**Order:** build and test (fake provider) -> one real pilot on dev seed 101 -> the user decides -> freeze `prereg-v2` -> 5 seeds -> `docs/HYBRID.md`.
+
+**Limits stated up front:** simulator only; labels come from simulated corrections (biased toward the bot's mistakes, about 10% mistagged); part of priority's learnability may be style or era cues; the improver tunes two thresholds, it does not modify itself (not recursive).
+
+**Files (allowlist, once approved):** `src/rsi/arms/hybrid.py` (new: L with probabilities, the per-field combiner, threshold settings); `src/rsi/sim/runner.py` (arm H, its attempt, `hybrid` freeze path); `src/rsi/experiment/hybrid.py` (new: verdict and learning curve); `config/experiment.yaml` (`long` profile), `config/gate.yaml` (`h_*` keys), `config/prereg_hybrid.yaml` (new); `src/rsi/config.py` (load the new prereg file); `tests/stage6/` (new); `docs/HYBRID.md` (new).
