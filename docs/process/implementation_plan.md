@@ -488,3 +488,10 @@ Goal: present arm H as a usable baseline product that others can run and that th
 **Files (allowlist):** `src/rsi/cli.py` (new), `src/rsi/app.py` (new: store, triage, correct, improve), `tests/product/` (new), `README.md`, `LICENSE`, `pyproject.toml`, `.gitignore`, the moves listed above, and path references to them in `CLAUDE.md`, `docs/` and tests.
 
 **Exit:** `uv run pytest`, ruff and mypy pass; `rsi` works end to end with the fake provider; secret scan clean; then the GitHub repo is created with the visibility and history the user chooses, and pushed only after that choice.
+
+## 13. Stage 8 (started 2026-12-13 at the user's request): a web UI, designed first
+Goal: a browser UI for the `rsi` tool, served locally on a port, with a team chat as the main surface. Process: the elephant (the author, with full context) writes the design; goldfish reviewers (fresh context) review it; findings are folded in before any build.
+
+**Files (allowlist, design phase):** `docs/process/ui_design.md` (new), `docs/process/goldfish_review_ui.md` (new). Build files are listed after the design is approved.
+
+**Widened by the user (2026-12-13):** RSI becomes a self-hosted, agentic ticket-management system. It has its own tickets, assignments, links and chat, plus email and password login, Docker installation, and an MCP client architecture so later connectors (Prometheus, Grafana, error trackers, chat) can add context to tickets. The triage, learner and gate stay as they are. The UI design (Draft 1 and its review) is superseded by `docs/process/product_design.md` (new) and its reviews `docs/process/goldfish_review_product.md` and `docs/process/goldfish_review_product_r2.md` (new). Draft 2 (the user chose a Go service plus the Python brain) replaced Draft 1 in place.
