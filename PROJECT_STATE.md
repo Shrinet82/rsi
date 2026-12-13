@@ -1,6 +1,6 @@
 # PROJECT STATE (read this first, update it at the end of every work block)
 
-Last updated: 2026-12-12, end of Stage 4 (headline run done).
+Last updated: 2026-12-13, Stage 5 (exploratory arm E), seed 1 done.
 
 ## One-line goal
 A ticket-triage bot that rewrites its own prompt from human corrections, plus an honest experiment that tests whether that works. Simulator only. Code name "RSI"; this build is **not** recursive.
@@ -60,6 +60,11 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Post-drift audit: C minus A +2.0 points (p 0.114), C minus B -1.1 (p 0.946), C beat both on 0 of 5 seeds. Rewriting added nothing beyond retrieved examples (1 promotion in 30 attempts, no audit gain). B beat A on the whole stream on every seed.
 - Total Bedrock spend about $3.5. Nothing pushed.
 - Next (needs the user's yes, scope not widened): write-up, or Phase 2 items (see scope lock), or a sensitivity run on dev seeds.
+
+## Stage 5 (exploratory, 2026-12-13): arm E evolves the retrieval settings
+- Built and committed (plan section 10): settings genome, proposer (sees no ticket text), 300-ticket rank set, 1,000-ticket judge, explore- freeze path, comparison `rsi.experiment.explore_e`. Bedrock calls now go over us-east-1 and us-west-2 (quota is 200 requests a minute per region; us-east-2 blocked while the account is verified), 7 workers, about 438 calls a minute.
+- Seed 1 only (the user asked to look at it before seeds 2 to 5): 6 attempts, all rejected; judge gains +1.2, -1.0, +0.4, +0.5, -1.5, -2.7 points. Settings never changed, so E behaved as B: audit post-drift E 38.0% vs B 38.7% (141 of 150 items scored the same). About 19,200 calls, $1.48.
+- Resume seeds 2 to 5 only on the user's yes: `uv run python -m rsi.sim.runner --experiment-id explore-e --arms E --seeds 2,3,4,5 --provider bedrock` (about 46 minutes and $1.5 a seed).
 
 ## Open items for the user
 - Decide what comes next after the FAIL verdict (no work is queued).
