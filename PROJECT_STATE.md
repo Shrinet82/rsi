@@ -72,6 +72,15 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Learning curve of that text model (joint, 1,500 held-out tickets): 100 labels 18%, 200 27%, 500 38% (equal to the LLM arms), 1,000 46%, 2,000 51%, 4,000 56%. Our episodes give about 170 labels each, so the loops had too little data to beat the LLM: label volume is the bottleneck.
 - Candidate lever (not approved yet): a hybrid that learns from accumulated corrections, gated, on a longer stream.
 
+## Stage 6 (2026-12-13): arm H, gated hybrid of B and a learner from corrections
+- Built and committed (plan section 11, commit `f06a546`). Not yet frozen (`prereg-v2` tag not made).
+- Pilot, dev seed 101, `long` profile (45 weeks, about 4,770 stream tickets): 21,565 calls, $1.61, about 70 minutes.
+- H promoted once (2027-05-30, 709 labels, thresholds 0.65/0.65, judge +3.1 points, p 0.002). The other 11 attempts were rejected: rank-set gains of 2 to 5 points did not hold on the judge set (-0.6 to +1.8).
+- Stream joint accuracy: B 42.5%, H 44.4%, D 34.8%. Last 500 tickets: B 41.4%, H 46.3%, D 40.1%. Audit (150 items each): pre-drift B 54.7% / H 59.3%; post-drift B 49.3% / H 53.3%.
+- The learner overrode priority on 21% of tickets and area on 1%.
+- One seed with 150-item audits: suggestive, not evidence. Pass Rule needs +4 points mean over 5 seeds.
+- Next, only on the user's yes: tag `prereg-v2` on a clean tree, then `uv run python -m rsi.sim.runner --experiment-id hybrid --arms B,D,H --seeds 1,2,3,4,5 --profile long --provider bedrock` (about 6 hours, about $8).
+
 ## Open items for the user
-- Decide what comes next after the FAIL verdict (no work is queued).
+- Decide whether to run the 5-seed hybrid test.
 - Never push unless asked.
