@@ -66,6 +66,12 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Seed 1 only (the user asked to look at it before seeds 2 to 5): 6 attempts, all rejected; judge gains +1.2, -1.0, +0.4, +0.5, -1.5, -2.7 points. Settings never changed, so E behaved as B: audit post-drift E 38.0% vs B 38.7% (141 of 150 items scored the same). About 19,200 calls, $1.48.
 - Resume seeds 2 to 5 only on the user's yes: `uv run python -m rsi.sim.runner --experiment-id explore-e --arms E --seeds 2,3,4,5 --provider bedrock` (about 46 minutes and $1.5 a seed).
 
+## Diagnostic (2026-12-13, no model calls)
+- Arm B post-drift audit: area 65.7%, priority 56.2%, joint 37.7%. Biggest single error: true P2 answered P3 (428 of 735 P2 items).
+- Priority is learnable from text (TF-IDF logistic regression, 5-fold: priority 71.3% vs 48.7% majority; area 78.5%; joint 57.0%). Part of this may be style or era cues (37% of tickets have severity `--` or `N/A`, which map to P3).
+- Learning curve of that text model (joint, 1,500 held-out tickets): 100 labels 18%, 200 27%, 500 38% (equal to the LLM arms), 1,000 46%, 2,000 51%, 4,000 56%. Our episodes give about 170 labels each, so the loops had too little data to beat the LLM: label volume is the bottleneck.
+- Candidate lever (not approved yet): a hybrid that learns from accumulated corrections, gated, on a longer stream.
+
 ## Open items for the user
 - Decide what comes next after the FAIL verdict (no work is queued).
 - Never push unless asked.
