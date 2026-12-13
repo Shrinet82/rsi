@@ -1,0 +1,20 @@
+# rsi-server: a static Go binary on distroless (UID 65532). Build from the repository root:
+#   docker build -f deploy/Dockerfile.server -t rsi-server .
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY server/go.mod server/go.sum ./
+RUN go mod download
+COPY server/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/rsi-server ./cmd/rsi-server \
+ && mkdir -p /out/data
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/rsi-server /rsi-server
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV RSI_DATA_DIR=/data RSI_LISTEN=:8080
+EXPOSE 8080
+VOLUME ["/data"]
+USER 65532:65532
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/rsi-server", "healthcheck"]
+ENTRYPOINT ["/rsi-server"]
+CMD ["serve"]

@@ -90,6 +90,11 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Research and process files moved to `docs/research/`, `docs/process/` and `research/`. Added `README.md`, `LICENSE` (MIT) and `docs/research/HYBRID.md`.
 - The user chose a public repo with the full history. The 5-seed hybrid run was not done (the user chose to present the pilot).
 
+## Stage 8 (2026-12-13): self-hosted agentic ticket system, Go service + Python brain
+- Design: `docs/process/product_design.md` Draft 3 (after goldfish rounds 1 and 2: `goldfish_review_product.md`, `_r2.md`). The user chose Go + Python brain, then "Draft 3, then build".
+- Milestone 1a DONE: Go 1.27 server skeleton in `server/` (config, store with migrations and backups, web with Host check and CSP, `/healthz`), `deploy/` (distroless image of 16.9 MB, compose), CI (`.github/workflows/ci.yml`), `Makefile` (Go runs in Docker; the host has Go 1.18).
+- Next: milestone 1b (setup link, login, sessions, CSRF), then milestone 2 (the brain).
+
 ## Open items for the user
-- The next improvements to the product (the user has ideas).
+- Gate power at team scale (review r2 M6): settle the numbers before milestone 4.
 - Never push unless asked.

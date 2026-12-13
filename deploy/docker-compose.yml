@@ -1,0 +1,21 @@
+# RSI (milestone 1a: the server only; the brain joins in milestone 2).
+#   cp deploy/.env.example deploy/.env   # then edit RSI_BASE_URL
+#   docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  rsi-server:
+    image: rsi-server:dev # release builds pin ghcr.io/shrinet82/rsi-server:<version> (milestone 5)
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    env_file: .env
+    ports: ["8080:8080"]
+    volumes: ["rsi-data:/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/rsi-server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  rsi-data: {}

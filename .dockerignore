@@ -1,0 +1,3 @@
+# Only the Go server sources are needed to build rsi-server.
+*
+!server/
