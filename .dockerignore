@@ -1,3 +1,9 @@
-# Only the Go server sources are needed to build rsi-server.
+# Only what the two images need.
 *
 !server/
+!src/
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+**/__pycache__

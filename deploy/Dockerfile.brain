@@ -1,0 +1,15 @@
+# rsi-brain: the Python triage brain (Python 3.12, UID 65532, one uvicorn worker). Build from the repository root:
+#   docker build -f deploy/Dockerfile.brain -t rsi-brain .
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /usr/local/bin/uv
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never PYTHONUNBUFFERED=1
+COPY pyproject.toml uv.lock README.md LICENSE ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY src ./src
+RUN uv sync --frozen --no-dev
+USER 65532:65532
+EXPOSE 8000
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
+  CMD ["/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3)"]
+CMD ["/app/.venv/bin/uvicorn", "rsi.brain.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

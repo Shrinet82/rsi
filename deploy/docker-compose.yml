@@ -1,5 +1,5 @@
-# RSI (milestone 1a: the server only; the brain joins in milestone 2).
-#   cp deploy/.env.example deploy/.env   # then edit RSI_BASE_URL
+# RSI: the Go server and the Python brain (the brain has no published port).
+#   cp deploy/.env.example deploy/.env   # then edit it
 #   docker compose -f deploy/docker-compose.yml up -d --build
 services:
   rsi-server:
@@ -16,6 +16,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  rsi-brain:
+    image: rsi-brain:dev # release builds pin ghcr.io/shrinet82/rsi-brain:<version> (milestone 5)
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.brain
+    env_file: .env
+    restart: unless-stopped
+    # To use an AWS profile instead of keys, set AWS_PROFILE in .env and mount your AWS config read-only:
+    # volumes: ["~/.aws:/home/nonroot/.aws:ro"]
+    # environment: {HOME: /home/nonroot}
 
 volumes:
   rsi-data: {}

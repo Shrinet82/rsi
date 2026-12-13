@@ -11,11 +11,14 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"] # 3.10: the research's version; 3.12: the brain image
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python }}
       - run: uv sync --frozen
       - run: uv run pytest -q
       - run: uv run ruff check src tests research
@@ -27,8 +30,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
@@ -36,12 +39,36 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 
+  brain-contract:
+    runs-on: ubuntu-24.04
+    needs: [go, python]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: docker build -f deploy/Dockerfile.brain -t rsi-brain:ci .
+      - name: start the brain with the dry-run provider
+        run: |
+          echo "TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          source "$GITHUB_ENV"
+          docker run -d --name brain -p 127.0.0.1:18000:8000 -e RSI_BRAIN_TOKEN="$TOKEN" -e RSI_BRAIN_PROVIDER=fake rsi-brain:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/v1/health && exit 0; sleep 1; done
+          docker logs brain; exit 1
+      - name: Go contract test against the running brain
+        working-directory: server
+        run: RSI_BRAIN_TEST_URL=http://127.0.0.1:18000 RSI_BRAIN_TEST_TOKEN="$TOKEN" go test -count=1 -v -run TestBrainContract ./internal/brain/
+
   docker-smoke:
     runs-on: ubuntu-24.04
     needs: go
     steps:
-      - uses: actions/checkout@v4
-      - run: cp deploy/.env.example deploy/.env
+      - uses: actions/checkout@v5
+      - name: .env with a generated brain token and the dry-run provider
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i "s/^RSI_BRAIN_TOKEN=.*/RSI_BRAIN_TOKEN=$(openssl rand -hex 32)/; s/^RSI_BRAIN_PROVIDER=.*/RSI_BRAIN_PROVIDER=fake/" deploy/.env
       - run: docker compose -f deploy/docker-compose.yml up -d --build
       - name: healthz answers within 30 s
         run: |
@@ -62,5 +89,12 @@ jobs:
             -d "name=CI Admin&email=ci@example.com&password=tangerine-orbit-74&password2=tangerine-orbit-74" \
             http://localhost:8080/setup
           curl -fsS -b jar http://localhost:8080/ | grep -q "Welcome, CI Admin"
+      - name: the brain container is healthy
+        run: |
+          for i in $(seq 1 60); do
+            test "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -f deploy/docker-compose.yml ps -q rsi-brain)")" = healthy && exit 0
+            sleep 1
+          done
+          docker compose -f deploy/docker-compose.yml logs rsi-brain; exit 1
       - if: always()
         run: docker compose -f deploy/docker-compose.yml down -v

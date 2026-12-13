@@ -94,7 +94,8 @@ Also deferred (Phase 2): permissions dashboard, ownership proposals, live revert
 - Design: `docs/process/product_design.md` Draft 3 (after goldfish rounds 1 and 2: `goldfish_review_product.md`, `_r2.md`). The user chose Go + Python brain, then "Draft 3, then build".
 - Milestone 1a DONE: Go 1.27 server skeleton in `server/` (config, store with migrations and backups, web with Host check and CSP, `/healthz`), `deploy/` (distroless image of 16.9 MB, compose), CI (`.github/workflows/ci.yml`), `Makefile` (Go runs in Docker; the host has Go 1.18).
 - Milestone 1b DONE: `server/internal/auth` (argon2id with a 2-hash cap, setup/one-time tokens, sessions with idle and absolute expiry and rotation at login, CSRF and Origin checks, login throttling, client IP via trusted proxies), setup/login/logout pages, the setup link logged at start and `rsi-server setup-link`. Verified end to end in Docker; CI smoke signs in. The common-password list is hand-written (12+ character patterns) instead of a SecLists download.
-- Next: milestone 2 (the brain: `rsi.brain`, the contract, `ticket_mode`).
+- Milestone 2 DONE: `rsi.triage.core` ticket mode and per-call usage; `rsi.brain` (settings from env, corpus pushed by the server with new retriever/learner per version, suggest with the error table, the section 7 gate in a worker process, FastAPI with bearer auth and FastAPI telemetry auto-config off); `deploy/Dockerfile.brain` (770 MB, larger than the 450 MB estimate); Go client `server/internal/brain` with the error classification; CI runs Python 3.10 and 3.12, and a Go contract test against the real brain image. Three real Bedrock suggestions were right ($0.000016 each).
+- Next: milestone 3 (tickets: areas, tickets, comments, links, My work, list and search).
 
 ## Open items for the user
 - Gate power at team scale (review r2 M6): settle the numbers before milestone 4.
