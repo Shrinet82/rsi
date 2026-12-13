@@ -321,6 +321,10 @@ Stage 0 answered Q1 to Q4 and Q6 (Q5 dropped) with the thresholds below; Q3's vo
 
 The plan holds the build, test, static-analysis, coverage and smoke commands and the test matrix. The experiment follows `config/prereg.yaml` exactly. Thresholds that need calibration (`gate_b_size`) are fixed before the freeze using the Stage 3 power test.
 
+## Addendum (2026-12-13): exploratory arm E
+
+After the headline verdict (fail), the user asked for one exploratory arm: E keeps arm B's frozen prompt and retrieved examples, and the loop evolves the retrieval settings (number of examples, example length, similarity floor, recency weighting, per-area cap, order) instead of the prompt text, judged on a 1,000-ticket set so gains of about 2 to 4 points can be seen. It runs on the headline seeds, stream and audit sets and is compared with the stored A to D results. It is not part of the pre-registered test. Details: `implementation_plan.md` section 10.
+
 ## Additional Resources
 
 *   [Amazon Bedrock Converse API](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html) and [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/)

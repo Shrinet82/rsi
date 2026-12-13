@@ -395,3 +395,38 @@ CREATE TABLE calls (
 *   **Coverage:** `uv run pytest --cov=rsi --cov-branch`: at least 90% branch coverage on `ownership/`, `promoter/`, `providers/` and `optimizer/`, 80% elsewhere, enforced from Stage 3.
 *   **Attended real-provider checks:** the Stage 0 spikes, the Stage 2 pilot and the Stage 3 pilot, each after `aws sts get-caller-identity --profile <aws_profile>` succeeds.
 *   **Experiment:** follows `config/prereg.yaml` exactly; the freeze is the git tag `prereg-v1`, enforced by the runner.
+
+## 10. Stage 5 (exploratory, added 2026-12-13 at the user's request): arm E, evolving the retrieval settings
+
+**Status:** exploratory. It is not part of the pre-registered test; the headline verdict (`docs/RESULTS.md`, fail) stands. Arm E is compared against the stored headline results of A, B, C and D on the same seeds, stream and audit sets; A to D are not rerun.
+
+**What E is:** arm B's classifier (frozen baseline prompt plus retrieved current labels) where the loop evolves the **retrieval settings** instead of the prompt text, AlphaEvolve-style: the proposer (Mistral Large 3) reads the incumbent settings, an archive of settings tried on this seed with their scores and the incumbent's confusions, and proposes 3 new settings; an exact scorer decides.
+
+**Settings (genome), bounds, and B's values:** `k` 0 to 16 (8); `example_chars` 100 to 600 (300); `min_similarity` 0.0 to 0.5 (0.0); `recency_half_life_days` 0 = off or 7 to 120 (0); `max_per_area` 0 = off or 1 to 8 (0); `order` `similar_first` or `similar_last` (`similar_first`). Out-of-bound values are clamped; a candidate equal to the incumbent or to a setting already tried on this seed is replaced by a seeded random mutation of the incumbent.
+
+**Gate for E:** rank the incumbent and 3 candidates on a fixed rank set (`e_rank_size` 300); confirm the single winner against the incumbent on a fixed judge set (`e_judge_size` 1,000). Pass: gain at least `e_gate_min_gain` (2 points) and one-sided paired bootstrap p below `gate_alpha`. Truth follows the policy version in force. Measured discordance between rewritten prompts on gate B was 21%, so with 1,000 items the gate passes a measured gain of about 2.4 points or more; a true +2 point change passes about a third of the time, +4 almost always. The judge set is reused across attempts (mild optimism); the untouched audit sets are the honest check.
+
+**Same as C:** trigger (15 fresh labels, 2-week gap, at most 6 attempts; labels current at the attempt are consumed), bundles, ACTIVE pointer, kill file, audits.
+
+**Sets:** E reads the headline set files of the seed (stream, audits) unchanged and draws its rank and judge sets from tickets in none of them and outside the reserved audit block, deterministic by seed, with the same near-duplicate rule; stored under `data/sets/<experiment_id>/<seed>/` with a manifest.
+
+**Freeze guard:** primary seeds are also allowed for an experiment id starting `explore-` when the only arm is E, the provider is real, there are no override flags and the tracked tree is clean (no tag needed). A to D on primary seeds still need `headline` and the tag.
+
+**Command:** `uv run python -m rsi.sim.runner --experiment-id explore-e --arms E --seeds 1,2,3,4,5 --provider bedrock` (add `--resume` after a pause). Comparison: `uv run python -m rsi.experiment.explore_e --experiment-id explore-e`.
+
+**Budget:** about 3,200 classifier calls per attempt, about 20,000 per seed, about 100,000 in all; `cap_calls_arm_e` 25,000 per episode; cost about $8 to $15; run time about 3 hours.
+
+**Files (allowlist):**
+| File | Change |
+| --- | --- |
+| `src/rsi/arms/retrieval_config.py` | new: settings, bounds, clamp, mutate, configurable retriever, `make_arm_e` |
+| `src/rsi/optimizer/propose_retrieval.py` | new: one proposer call returning 3 settings |
+| `prompts/templates/proposer_retrieval.md` | new: the proposer's system prompt |
+| `src/rsi/sim/sets.py` | add `ensure_extra_sets` (rank and judge sets for E) |
+| `src/rsi/sim/runner.py` | arm E, its attempt, the `explore-` freeze path |
+| `src/rsi/promoter/promote.py` | `init_bundle` and `promote` may write extra bundle files (`retrieval.json`) before the pointer move |
+| `src/rsi/providers/budget.py` | episode cap for arm E |
+| `config/experiment.yaml`, `config/gate.yaml`, `config/providers.yaml` | `e_rank_size`, `e_judge_size`, `e_gate_min_gain`, `cap_calls_arm_e` |
+| `src/rsi/experiment/explore_e.py` | new: E against the headline arms, same audit metric and bootstrap |
+| `tests/stage5/` | new: `test_retrieval_config.py`, `test_propose_retrieval.py`, `test_extra_sets.py`, `test_arm_e.py`, `test_explore_guard.py`, `test_explore_e.py` |
+| `docs/EXPLORE_E.md` | new: results and limits |
