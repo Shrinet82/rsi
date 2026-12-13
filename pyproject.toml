@@ -1,7 +1,7 @@
 [project]
 name = "rsi"
-version = "0.0.1"
-description = "Gated self-improvement loop for a ticket-triage bot, tested in a simulator"
+version = "0.1.0"
+description = "A ticket-triage bot that improves itself from human corrections, behind a statistical safety gate"
 requires-python = ">=3.10,<3.11"
 dependencies = [
   "pyyaml==6.0.2",
@@ -11,6 +11,9 @@ dependencies = [
   "requests==2.32.3",
   "boto3==1.35.49",
 ]
+
+[project.scripts]
+rsi = "rsi.cli:main"
 
 [dependency-groups]
 dev = [
