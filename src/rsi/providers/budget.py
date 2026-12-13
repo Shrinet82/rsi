@@ -23,7 +23,7 @@ class CallBudget:
     def from_config(cls, cfg: Config) -> "CallBudget":
         def cap(episode_id: str) -> int:
             arm = episode_id.rsplit("_", 2)[-2] if episode_id.count("_") >= 2 else ""
-            return cfg.cap_calls_arm_c if arm == "C" else cfg.cap_calls_arm_ab
+            return {"C": cfg.cap_calls_arm_c, "E": cfg.get("cap_calls_arm_e", cfg.cap_calls_arm_ab)}.get(arm, cfg.cap_calls_arm_ab)
 
         return cls(cfg.cap_proposer_per_run, cap, cfg.cost_cap_usd)
 

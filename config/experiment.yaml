@@ -59,3 +59,6 @@ small:
   trigger_min_gap_weeks: 1
   max_runs_per_episode: 2
   flush_days: 1
+  e_rank_size: 10
+  e_judge_size: 24
+  e_gate_min_gain: 1

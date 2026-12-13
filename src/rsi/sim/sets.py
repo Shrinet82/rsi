@@ -150,3 +150,49 @@ def build_stream(stream: list[dict], chatter: list[str], cfg: Config, seed: int)
                                     rec["severity"] if rec else None))
     items.sort(key=lambda x: (x.sim_time, x.message_id))
     return items
+
+
+EXTRA_SET_NAMES = ("e_rank", "e_judge")
+
+
+def ensure_extra_sets(tickets: list[dict], cfg: Config, seed: int, base: SetBundle, experiment_id: str, dataset_hash: str,
+                      out_root: Path) -> dict[str, list[dict]]:
+    """Arm E's rank and judge sets: tickets in none of the base sets and outside the reserved audit block, drawn in a
+    seeded order with the near-duplicate rule. Created once, then verified by manifest like `ensure_sets`."""
+    d = out_root / experiment_id / str(seed)
+    manifest = d / "manifest.json"
+    params = {"seed": seed, "dataset_hash": dataset_hash, "e_rank_size": cfg.e_rank_size, "e_judge_size": cfg.e_judge_size,
+              "base": _hash(_params(cfg, seed, dataset_hash)), "near_dup_cosine": cfg.near_dup_cosine}
+    want = _hash(params)
+    if manifest.exists():
+        if json.loads(manifest.read_text()).get("params_hash") != want:
+            raise ManifestMismatch(str(manifest))
+        return {k: [json.loads(x) for x in (d / f"{k}.jsonl").read_text().splitlines() if x] for k in EXTRA_SET_NAMES}
+    n = len(tickets)
+    order = list(range(n))
+    random.Random(cfg.audit_global_seed).shuffle(order)
+    reserved = set(order[: cfg.seeds_primary * 2 * cfg.audit_size])
+    used_ids = {t["message_id"] for rows in base.sets.values() for t in rows}
+    selected = [i for i, t in enumerate(tickets) if t["message_id"] in used_ids]
+    matrix = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit_transform([t["text"] for t in tickets])
+    pool = [i for i in range(n) if i not in reserved and tickets[i]["message_id"] not in used_ids]
+    random.Random(f"{seed}|e_sets").shuffle(pool)
+    sizes = {"e_rank": cfg.e_rank_size, "e_judge": cfg.e_judge_size}
+    chosen: dict[str, list[int]] = {k: [] for k in EXTRA_SET_NAMES}
+    it = iter(pool)
+    for name, size in sizes.items():
+        while len(chosen[name]) < size:
+            try:
+                i = next(it)
+            except StopIteration:
+                raise DatasetTooSmall(sum(sizes.values()), len(pool)) from None
+            if selected and (matrix[i] @ matrix[selected].T).toarray().max() >= cfg.near_dup_cosine:
+                continue
+            selected.append(i)
+            chosen[name].append(i)
+    out = {k: [tickets[i] for i in v] for k, v in chosen.items()}
+    d.mkdir(parents=True, exist_ok=True)
+    for k, rows in out.items():
+        (d / f"{k}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    manifest.write_text(json.dumps({"params_hash": want, "params": params}, indent=2))
+    return out

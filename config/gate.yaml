@@ -11,3 +11,7 @@ editable_min_chars: 150
 editable_max_chars: 1500
 copy_check_chars: 40
 forbidden_terms: [curl, wget, sudo, codex, "function call", "ignore previous", "ignore all", "system prompt"]
+# Arm E (exploratory, implementation_plan.md section 10)
+e_rank_size: 300
+e_judge_size: 1000
+e_gate_min_gain: 2

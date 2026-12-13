@@ -24,11 +24,13 @@ def prompt_text(root: Path, bundle_id: str | None = None) -> str:
     return (bundle_dir(root, bundle_id or read_active(root)) / "prompt.md").read_text()
 
 
-def init_bundle(root: Path, baseline: Path, conn: sqlite3.Connection, sim_time: str) -> str:
-    """Create bundle 0001 from the baseline prompt and point ACTIVE at it."""
+def init_bundle(root: Path, baseline: Path, conn: sqlite3.Connection, sim_time: str, files: dict[str, str] | None = None) -> str:
+    """Create bundle 0001 from the baseline prompt (plus any extra files, such as arm E's settings) and point ACTIVE at it."""
     d = bundle_dir(root, "0001")
     d.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(baseline, d / "prompt.md")
+    for name, content in (files or {}).items():
+        (d / name).write_text(content)
     sha = hashlib.sha256((d / "prompt.md").read_bytes()).hexdigest()
     (d / "meta.json").write_text(json.dumps({"bundle_id": "0001", "parent": None, "created_sim_time": sim_time,
                                              "source": "baseline.md", "prompt_sha256": sha}, indent=2))
@@ -66,7 +68,8 @@ def _copy_gate_a_rows(conn: sqlite3.Connection, set_name: str, old_ref: str, new
 
 
 def promote(root: Path, conn: sqlite3.Connection, run_id: str, candidate_id: str, variant: str | None, prompt: str,
-            parent: str, gate_a_set: str, gate_a: dict, gate_b: dict, sim_time: str, kill_root: Path | None = None) -> str:
+            parent: str, gate_a_set: str, gate_a: dict, gate_b: dict, sim_time: str, kill_root: Path | None = None,
+            files: dict[str, str] | None = None) -> str:
     """Create the new bundle and move ACTIVE. Raises KillRefused (before anything changes) if the kill file exists.
 
     Order: kill check, bundle files, one transaction (promotions row and gate A copies), then the atomic rename of ACTIVE.
@@ -76,6 +79,8 @@ def promote(root: Path, conn: sqlite3.Connection, run_id: str, candidate_id: str
     d = bundle_dir(root, bid)
     d.mkdir(parents=True)
     (d / "prompt.md").write_text(prompt)
+    for name, content in (files or {}).items():
+        (d / name).write_text(content)
     sha = hashlib.sha256(prompt.encode()).hexdigest()
     (d / "meta.json").write_text(json.dumps({
         "bundle_id": bid, "parent": parent, "created_sim_time": sim_time, "run_id": run_id, "candidate_id": candidate_id,

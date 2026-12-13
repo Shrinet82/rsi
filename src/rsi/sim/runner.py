@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import heapq
 import json
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -23,7 +24,9 @@ from rsi.interfaces import (
     ScoringAborted, Truth, add_days, fmt_time, parse_time,
 )
 from rsi.optimizer.propose import ProposerFailed, propose
+from rsi.optimizer.propose_retrieval import propose_settings
 from rsi.arms.few_shot import make_arm_b
+from rsi.arms import retrieval_config as rc
 from rsi.arms.tfidf_ref import TfidfClassifier
 from rsi.experiment.audit_reader import AuditReader
 from rsi.ownership import admin, authority, labels
@@ -32,7 +35,7 @@ from rsi.ownership.optimizer_input import build_input
 from rsi.promoter import promote
 from rsi.promoter.assemble import assemble
 from rsi.promoter.checks import check_candidate, load_candidates
-from rsi.promoter.gate import run_gate
+from rsi.promoter.gate import run_gate, score_missing
 from rsi.providers.budget import CallBudget
 from rsi.providers.cache import CachedProvider
 from rsi.providers.fake import FakeProvider, sentence_count
@@ -45,7 +48,8 @@ from rsi.triage.core import LLMClassifier
 from rsi.triage.prompt import TemplateError, editable_region
 from rsi.triage.service import TriageService
 
-SUPPORTED_ARMS = ("A", "B", "C", "D")
+SUPPORTED_ARMS = ("A", "B", "C", "D", "E")
+EXPLORE_PREFIX = "explore-"
 FREEZE_TAG = "prereg-v1"
 
 
@@ -113,6 +117,7 @@ class Runner:
         self.dataset, self.fake_accuracy, self.repo = dataset, fake_accuracy, root
         self.resume, self.reset = resume, reset
         self.extra_rows: list[dict] = []
+        self.extra_sets: dict[str, list[dict]] = {}
         if inject_adversarial:
             self.extra_rows = [json.loads(x) for x in (root / "data" / "adversarial_tickets.jsonl").read_text().splitlines() if x.strip()]
         self.out = root / "runs" / experiment_id
@@ -148,7 +153,8 @@ class Runner:
         if fresh:
             with Tx(conn):
                 admin.init_team(root, self.repo / "data" / "team_v1.yaml", conn, cfg.admin_actor, cfg.week1_start)
-                promote.init_bundle(root, self.repo / "prompts" / "baseline.md", conn, cfg.week1_start)
+                promote.init_bundle(root, self.repo / "prompts" / "baseline.md", conn, cfg.week1_start,
+                                    files={rc.FILE_NAME: rc.ARM_B.to_json()} if name == "E" else None)
                 ident = {"model": "tfidf", "provider_version": "scikit-learn"} if name == "D" else provider.identity(_probe_request(episode_id))
                 insert(conn, "episodes", episode_id=episode_id, experiment_id=self.experiment_id, arm=name, seed=seed,
                        status="running", sim_position=None, dataset_hash=dhash, git_commit=self._git_commit(),
@@ -166,6 +172,8 @@ class Runner:
             clf = LLMClassifier(provider, spec, cfg.example_chars)
         elif name in ("B", "C"):  # arm C keeps B's retrieved examples and adds the loop
             clf = make_arm_b(provider, spec, cfg.fewshot_k, cfg.example_chars)
+        elif name == "E":  # arm B's prompt and retrieval; the loop evolves the retrieval settings
+            clf = rc.make_arm_e(provider, spec, _settings(root))
         else:
             clf = TfidfClassifier(cfg.week1_start, cfg.tfidf_min_labels)
         service = TriageService(conn, clf, chat, cfg.workers if "workers" in cfg else 8)
@@ -178,7 +186,11 @@ class Runner:
         cfg = self.cfg
         tickets = load_dataset(self.dataset)
         dhash = dataset_hash(self.dataset)
-        bundle = sets.ensure_sets(tickets, cfg, seed, self.experiment_id, dhash, self.repo / "data" / "sets")
+        # an exploratory experiment reuses the headline's sets, so its stream and audits match the stored A to D results
+        base_exp = "headline" if self.experiment_id.startswith(EXPLORE_PREFIX) else self.experiment_id
+        bundle = sets.ensure_sets(tickets, cfg, seed, base_exp, dhash, self.repo / "data" / "sets")
+        extra = (sets.ensure_extra_sets(tickets, cfg, seed, bundle, self.experiment_id, dhash, self.repo / "data" / "sets")
+                 if "E" in arms else {})
         stream = sets.build_stream(bundle.sets["stream"], load_chatter(self.repo / "data" / "chatter.txt"), cfg, seed)
         history = TeamHistory.from_data(self.repo / "data", self.drift_time)
         policy = PolicySet.from_data(self.repo / "data", self.drift_time)
@@ -210,6 +222,10 @@ class Runner:
         for name in ("gate_a_v1", "gate_a_v2", "gate_b_pool"):
             for item in bundle.sets[name]:
                 oracle.register(item["text"], {"component": item["component"], "severity": item["severity"]}, cfg.week1_start)
+        self.extra_sets = extra
+        for rows in extra.values():
+            for item in rows:
+                oracle.register(item["text"], {"component": item["component"], "severity": item["severity"]}, cfg.week1_start)
         for arm in runtimes:
             self._rebuild_pending(arm, human, history, policy, stream)
         by_day: dict[int, list] = {}
@@ -225,7 +241,7 @@ class Runner:
                     day_date = fmt_time(start + timedelta(days=d))[:10]
                     if done is None or day_date > done:
                         self._process_day(arm, provider, human, history, policy, d, by_day.get(d, []), start)
-                    if arm.name == "C":
+                    if arm.name in ("C", "E"):
                         self._maybe_attempt(arm, provider, history, policy, bundle, oracle, d, start)
                     self._audit(arm, readers[arm.name], d)
             status = "done"
@@ -345,7 +361,10 @@ class Runner:
                        oracle: Oracle, d: int, start) -> None:
         day_end = fmt_time(start + timedelta(days=d + 1))
         if self._trigger(arm, d, day_end):
-            self._attempt(arm, provider, history, policy, bundle, oracle, day_end)
+            if arm.name == "E":
+                self._attempt_e(arm, provider, policy, oracle, day_end)
+            else:
+                self._attempt(arm, provider, history, policy, bundle, oracle, day_end)
 
     def _attempt(self, arm: Arm, provider: CachedProvider, history: TeamHistory, policy: PolicySet, bundle: sets.SetBundle,
                  oracle: Oracle, now: str) -> None:
@@ -433,6 +452,109 @@ class Runner:
                 raise
         self._finish_attempt(arm, run_id, status, label_ids if status in ("promoted", "rejected") else [], provider.calls[arm.episode_id] - calls_before)
 
+    # ---- step 6 for arm E: evolve the retrieval settings ---------------------------------------------------
+    def _attempt_e(self, arm: Arm, provider: CachedProvider, policy: PolicySet, oracle: Oracle, now: str) -> None:
+        """Same trigger, gate shape, pointer move and outcomes as arm C; the candidates are retrieval settings, ranked on
+        the fixed rank set and confirmed on the fixed 1,000-ticket judge set with `e_gate_min_gain`."""
+        cfg, conn = self.cfg, arm.conn
+        n = self._attempts(conn)[0] + 1
+        run_id = f"r_{arm.episode_id}_{n}"
+        incumbent = PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root))
+        inc_settings = _settings(arm.root)
+        calls_before = provider.calls[arm.episode_id]
+        with Tx(conn):
+            if conn.execute("SELECT 1 FROM improvement_runs WHERE run_id=?", (run_id,)).fetchone():
+                conn.execute("UPDATE improvement_runs SET status='running', started_sim_time=? WHERE run_id=?", (now, run_id))
+            else:
+                insert(conn, "improvement_runs", run_id=run_id, attempt=n, started_sim_time=now, status="running")
+        status = "failed"
+        used = {r[0] for r in conn.execute("SELECT label_id FROM label_uses")}
+        current = labels.current_labels(conn, arm.team)
+        label_ids = [lab["label_id"] for lab in current if lab["label_id"] not in used]
+        version = arm.team.version
+        pol = policy.by_version(version)
+        workers = cfg.workers if "workers" in cfg else 8
+        set_a, set_b = f"e_rank_{run_id}", f"e_judge_{run_id}"
+        settings_of: dict[str, rc.RetrievalConfig] = {incumbent.prompt_ref: inc_settings}
+
+        def truth_fn(it: dict) -> Truth:
+            ans = pol.answer(it["component"], it["severity"])
+            return Truth(ans[0], ans[1], None, False) if ans else Truth(None, None, None, False)
+
+        def ctx_for() -> ClassifyContext:
+            return ClassifyContext(now, arm.team, version, arm.episode_id, run_id=run_id, caller="gate", labels_view=lambda: current)
+
+        def make(spec: PromptSpec) -> Classifier:  # every candidate keeps the incumbent's prompt text
+            return rc.make_arm_e(provider, PromptSpec(spec.prompt_ref, incumbent.text), settings_of[spec.prompt_ref])
+
+        try:
+            archive_path = arm.root / "inputs" / "e_archive.jsonl"
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            archive = [json.loads(x) for x in archive_path.read_text().splitlines() if x.strip()] if archive_path.exists() else []
+            with oracle.forced_version(version):
+                inc_rows = score_missing(conn, make(incumbent), self.extra_sets["e_rank"], "gate_a", set_a, incumbent.prompt_ref,
+                                         run_id, ctx_for(), truth_fn, cfg, workers, self.repo)
+            confusions: dict[str, int] = {}
+            for r in inc_rows:
+                if not r["joint_ok"]:
+                    k = f'{r["pred_area"] or "none"}/{r["pred_priority"] or "-"} -> {r["truth_area"] or "none"}/{r["truth_priority"] or "-"}'
+                    confusions[k] = confusions.get(k, 0) + 1
+            top = sorted(confusions.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+            tried = [(a["settings"], a["rank_accuracy"]) for a in archive]
+            raw = propose_settings(provider, arm.episode_id, run_id, (self.repo / "prompts/templates/proposer_retrieval.md").read_text(),
+                                   json.loads(inc_settings.to_json()), tried, top, kill_root=self.repo)
+            rng = random.Random(f"{arm.seed}|{run_id}")
+            cands = rc.fill([rc.clamp(c) for c in raw], inc_settings, {rc.clamp(a["settings"]).key() for a in archive},
+                            cfg.candidates_per_run, rng)
+            qdir = arm.root / "quarantine" / run_id
+            qdir.mkdir(parents=True, exist_ok=True)
+            valid: dict[str, str] = {}
+            for i, c in enumerate(cands, 1):
+                (qdir / f"c{i}.json").write_text(c.to_json())
+                valid[f"c{i}"] = c.to_json()
+                settings_of[f"{run_id}:c{i}"] = c
+            gate_cfg = Config(dict(cfg.as_dict(), gate_min_gain=cfg.e_gate_min_gain))
+            with oracle.forced_version(version):
+                out = run_gate(conn, gate_cfg, make, incumbent, valid, run_id, self.extra_sets["e_rank"], self.extra_sets["e_judge"],
+                               set_a, set_b, ctx_for, truth_fn, workers, self.repo)
+            with archive_path.open("a") as f:
+                for ref, acc in out.gate_a.items():
+                    if ref != incumbent.prompt_ref:
+                        f.write(json.dumps({"run_id": run_id, "settings": json.loads(settings_of[ref].to_json()), "rank_accuracy": acc}) + "\n")
+                if not archive:
+                    f.write(json.dumps({"run_id": run_id, "settings": json.loads(inc_settings.to_json()),
+                                        "rank_accuracy": out.gate_a[incumbent.prompt_ref]}) + "\n")
+            gate_a = {"n": out.n_a, **out.gate_a}
+            gate_b = {"n": out.n_b, "incumbent": out.incumbent_b, "candidate": out.winner_b, "gain": out.gain_points, "p": out.p}
+            if out.passed and out.winner:
+                promote.promote(arm.root, conn, run_id, out.winner, "retrieval", incumbent.text, incumbent.prompt_ref, set_a, gate_a,
+                                gate_b, now, kill_root=self.repo, files={rc.FILE_NAME: valid[out.winner]})
+                arm.classifier = rc.make_arm_e(provider, PromptSpec(promote.read_active(arm.root), promote.prompt_text(arm.root)),
+                                               _settings(arm.root))
+                arm.service.classifier = arm.classifier
+                status = "promoted"
+            else:
+                status = "rejected"
+                with Tx(conn):
+                    promote.record_outcome(conn, run_id, "rejected", incumbent.prompt_ref, now, candidate_id=out.winner,
+                                           gate_a_scores=gate_a, gate_b_gain=out.gain_points, gate_b_p=out.p, reason=out.reason)
+        except KillRefused:
+            status = "halted"
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "halted", incumbent.prompt_ref, now, reason="kill")
+        except ProviderPaused:
+            with Tx(conn):
+                conn.execute("UPDATE improvement_runs SET status='interrupted' WHERE run_id=?", (run_id,))
+            shutil.rmtree(arm.root / "quarantine" / run_id, ignore_errors=True)
+            raise
+        except (ScoringAborted, ProviderError, BudgetExceeded) as e:
+            with Tx(conn):
+                promote.record_outcome(conn, run_id, "failed", incumbent.prompt_ref, now, reason=f"{type(e).__name__}: {e}"[:200])
+            if isinstance(e, BudgetExceeded):
+                self._finish_attempt(arm, run_id, "failed", [], provider.calls[arm.episode_id] - calls_before)
+                raise
+        self._finish_attempt(arm, run_id, status, label_ids if status in ("promoted", "rejected") else [], provider.calls[arm.episode_id] - calls_before)
+
     def _finish_attempt(self, arm: Arm, run_id: str, status: str, consumed: list[str], calls: int) -> None:
         """Close the attempt's row; a promoted or rejected attempt consumes the labels it read."""
         with Tx(arm.conn):
@@ -474,21 +596,29 @@ def _git(repo: Path, *args: str) -> tuple[int, str]:
     return r.returncode, r.stdout.strip()
 
 
-def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str], seeds: list[int]) -> None:
+def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str], seeds: list[int],
+                 arms: list[str] | None = None) -> None:
     """Primary seeds run only as `headline`, with a real provider, no override flags, from the clean tagged tree whose
-    frozen data files still match the hashes in config/prereg.yaml. Raises FreezeError listing every problem."""
+    frozen data files still match the hashes in config/prereg.yaml. An exploratory id (`explore-...`) may run arm E
+    alone on primary seeds under the same rules except the tag. Raises FreezeError listing every problem."""
     cfg = load_config(repo)
     if not any(1 <= s <= cfg.seeds_primary for s in seeds):
         return
     problems: list[str] = []
-    if experiment_id != "headline":
+    explore = experiment_id.startswith(EXPLORE_PREFIX)
+    if explore:
+        if arms != ["E"]:
+            problems.append("an explore- experiment on primary seeds runs arm E alone")
+    elif experiment_id != "headline":
         problems.append("primary seeds need --experiment-id headline")
+    elif arms and "E" in arms:
+        problems.append("arm E is exploratory and never runs under headline")
     if provider == "fake":
         problems.append("primary seeds need a real provider")
     if flags:
         problems.append("override flags are refused for primary seeds: " + ", ".join(flags))
     code, tag = _git(repo, "describe", "--exact-match", "--tags", "HEAD")
-    if code != 0 or tag != FREEZE_TAG:
+    if not explore and (code != 0 or tag != FREEZE_TAG):
         problems.append(f"HEAD is not the tag {FREEZE_TAG}")
     code, dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")
     if code != 0 or dirty:
@@ -499,6 +629,11 @@ def check_freeze(repo: Path, experiment_id: str, provider: str, flags: list[str]
             problems.append(f"{rel} does not match {key} in config/prereg.yaml")
     if problems:
         raise FreezeError("; ".join(problems))
+
+
+def _settings(root: Path) -> rc.RetrievalConfig:
+    """Arm E's active retrieval settings (the `retrieval.json` of the ACTIVE bundle)."""
+    return rc.clamp(json.loads((promote.bundle_dir(root, promote.read_active(root)) / rc.FILE_NAME).read_text()))
 
 
 def _probe_request(episode_id: str):
@@ -534,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         ("--set", bool(a.overrides)), ("--dataset", a.dataset != str(REPO_ROOT / "data" / "tickets.jsonl")),
         ("--fake-accuracy", a.fake_accuracy != 0.55), ("--inject-adversarial", a.inject_adversarial), ("--reset", a.reset)) if given]
     try:
-        check_freeze(REPO_ROOT, a.experiment_id, a.provider, flags, seeds)
+        check_freeze(REPO_ROOT, a.experiment_id, a.provider, flags, seeds, arms)
     except FreezeError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 3
