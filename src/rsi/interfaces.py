@@ -118,6 +118,8 @@ class Classification:
     example_ids: list[str] | None = None
     call_id: str | None = None
     errored: bool = False
+    error_kind: str | None = None  # the ProviderError kind when errored
+    usage: list[dict] = field(default_factory=list)  # one {model, input_tokens, output_tokens, cost_usd} per call made
 
 
 @dataclass
