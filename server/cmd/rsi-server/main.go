@@ -19,7 +19,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Shrinet82/rsi/server/internal/brain"
 	"github.com/Shrinet82/rsi/server/internal/config"
+	"github.com/Shrinet82/rsi/server/internal/learning"
 	"github.com/Shrinet82/rsi/server/internal/store"
 	"github.com/Shrinet82/rsi/server/internal/web"
 )
@@ -95,10 +97,18 @@ func run(cmd string) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Logger) error {
-	h, err := web.New(cfg, st, log)
+	var bc *brain.Client
+	if cfg.BrainToken != "" {
+		bc = brain.New(cfg.BrainURL, cfg.BrainToken)
+	} else {
+		log.Warn("RSI_BRAIN_TOKEN is not set: triage is off until it is")
+	}
+	learn := learning.New(st, bc, cfg.GateMinFresh, log)
+	h, err := web.New(cfg, st, log, learn)
 	if err != nil {
 		return err
 	}
+	go learn.Run(ctx)
 	srv := &http.Server{Addr: cfg.Listen, Handler: h, ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second}
 	errc := make(chan error, 1)

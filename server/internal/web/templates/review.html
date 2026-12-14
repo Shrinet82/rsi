@@ -1,0 +1,58 @@
+{{define "heading"}}Review{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .Session.CSRF}}
+<p class="lede">Check what the agent suggested for each new ticket. Accept it, or fix the area or priority and Save. Every review teaches the agent; Dismiss teaches nothing.</p>
+{{if $d.Items}}
+<p class="faint review-count">{{$d.Total}} waiting{{if gt $d.Total (len $d.Items)}}, oldest {{len $d.Items}} shown{{end}}</p>
+<ol class="review-list">
+  {{range $d.Items}}
+  <li class="review-item" id="s{{.SuggestionID}}">
+    <div class="ri-head">
+      <a class="ri-title" href="/tickets/{{.TicketID}}"><span class="faint">{{key .TicketID}}</span> {{.Title}}</a>
+      <time class="faint" datetime="{{.CreatedAt}}" title="{{fulltime .CreatedAt}}">{{ago .CreatedAt}}</time>
+    </div>
+    {{with .Body}}<p class="ri-body">{{.}}</p>{{end}}
+    {{if .Blind}}
+      <p class="ri-sug blind">Blind review: the agent's answer is hidden for this one, so you choose on your own. It keeps the learning honest.</p>
+    {{else if .NeedsHuman}}
+      <p class="ri-sug">The agent could not decide. Pick an area and a priority.</p>
+    {{else}}
+      <p class="ri-sug">Agent suggests
+        <span class="tag">{{.SugAreaName.String}}</span>
+        {{template "pri" .SugPriority}} {{priorityLabel .SugPriority.String}}
+        {{if or .LearnerArea .LearnerPriority}}<span class="learned" title="This part came from what your team taught it">learned</span>{{end}}
+      </p>
+    {{end}}
+    <form class="ri-form" method="post" action="/review/{{.SuggestionID}}">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <label class="sr-only" for="a{{.SuggestionID}}">Area</label>
+      <select id="a{{.SuggestionID}}" name="area">
+        <option value="">Area…</option>
+        {{$pa := .PrefillArea}}{{range $d.Choices.Areas}}<option value="{{.ID}}" {{if eq $pa .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <label class="sr-only" for="p{{.SuggestionID}}">Priority</label>
+      <select id="p{{.SuggestionID}}" name="priority">
+        <option value="">Priority…</option>
+        {{$pp := .PrefillPriority}}{{range priorities}}<option value="{{.}}" {{if eq $pp .}}selected{{end}}>{{priorityLabel .}}</option>{{end}}
+      </select>
+      {{if not (or .Blind .NeedsHuman)}}<button class="primary" type="submit" name="action" value="accept">Accept</button>{{end}}
+      <button {{if or .Blind .NeedsHuman}}class="primary"{{end}} type="submit" name="action" value="save">Save</button>
+      <details class="dismiss">
+        <summary>Dismiss</summary>
+        <div class="dismiss-menu">
+          <button class="ghost" type="submit" name="reason" value="not_actionable">Not a real ticket</button>
+          <button class="ghost" type="submit" name="reason" value="unsure">I can't tell</button>
+        </div>
+      </details>
+    </form>
+  </li>
+  {{end}}
+</ol>
+{{else}}
+<div class="empty">
+  <strong>Nothing to review</strong>
+  <p>{{if .Side.Pause}}{{.Side.Pause}}{{else}}New tickets get a suggestion within seconds, and they wait here for a person to check them.{{end}}</p>
+  <a class="btn" href="/tickets/new">New ticket</a>
+</div>
+{{end}}
+{{end}}

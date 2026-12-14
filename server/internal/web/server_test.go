@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Shrinet82/rsi/server/internal/config"
+	"github.com/Shrinet82/rsi/server/internal/learning"
 	"github.com/Shrinet82/rsi/server/internal/store"
 )
 
@@ -29,7 +30,8 @@ func newTestServer(t *testing.T) http.Handler {
 	if _, err := st.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h, err := New(cfg, st, log, learning.New(st, nil, 100, log))
 	if err != nil {
 		t.Fatal(err)
 	}

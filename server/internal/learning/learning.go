@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -123,3 +124,70 @@ func (s *Service) Pause(ctx context.Context) string {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Attempt is one improve attempt as the Learning page lists it.
+type Attempt struct {
+	At, Status, Reason string
+	RankN, JudgeN      int
+	Gain, P, MDE       sql.NullFloat64
+	Candidate          string
+}
+
+// Stats is everything the Learning page shows.
+type Stats struct {
+	Gate                                 Gate
+	Trust                                Trust
+	Reviews, Accepted, Edited, Dismissed int
+	Open, Blind                          int
+	Attempts                             []Attempt
+	MonthCost                            float64
+	MonthCalls                           int
+	FailedJobs                           int
+	Pause                                string
+}
+
+// Stats gathers the Learning page.
+func (s *Service) Stats(ctx context.Context) (Stats, error) {
+	var st Stats
+	var err error
+	if st.Gate, err = s.GateState(ctx); err != nil {
+		return st, err
+	}
+	if st.Trust, err = s.ActiveTrust(ctx); err != nil {
+		return st, err
+	}
+	month := s.Now().UTC().Format("2006-01") + "-01T00:00:00.000Z"
+	q := "SELECT (SELECT count(*) FROM corrections), (SELECT count(*) FROM corrections WHERE kind='accepted'), (SELECT count(*) FROM corrections WHERE kind='edited'), " +
+		"(SELECT count(*) FROM suggestions WHERE state='dismissed'), (SELECT count(*) FROM suggestions WHERE state='open'), (SELECT count(*) FROM corrections WHERE blind=1), " +
+		"(SELECT coalesce(sum(cost_usd),0) FROM model_calls WHERE at>=?), (SELECT count(*) FROM model_calls WHERE at>=?), (SELECT count(*) FROM jobs WHERE state='failed')"
+	if err := s.R.QueryRowContext(ctx, q, month, month).Scan(&st.Reviews, &st.Accepted, &st.Edited, &st.Dismissed, &st.Open, &st.Blind,
+		&st.MonthCost, &st.MonthCalls, &st.FailedJobs); err != nil {
+		return st, err
+	}
+	rows, err := s.R.QueryContext(ctx, "SELECT at, status, reason, rank_n, judge_n, gain_points, p, mde_points, candidate_json FROM improve_attempts ORDER BY id DESC LIMIT 20")
+	if err != nil {
+		return st, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a Attempt
+		if err := rows.Scan(&a.At, &a.Status, &a.Reason, &a.RankN, &a.JudgeN, &a.Gain, &a.P, &a.MDE, &a.Candidate); err != nil {
+			return st, err
+		}
+		st.Attempts = append(st.Attempts, a)
+	}
+	st.Pause = s.Pause(ctx)
+	return st, rows.Err()
+}
+
+// OpenCount is the number of suggestions waiting for review (for the sidebar).
+func (s *Service) OpenCount(ctx context.Context) int {
+	var n int
+	_ = s.R.QueryRowContext(ctx, "SELECT count(*) FROM suggestions WHERE state='open'").Scan(&n)
+	return n
+}
+
+// New returns a Service on st. b may be nil (no brain configured).
+func New(st *store.Store, b *brain.Client, minFresh int, log *slog.Logger) *Service {
+	return &Service{W: st.W, R: st.R, Q: jobs.New(st), Brain: b, Log: log, Now: time.Now, MinFresh: minFresh, Rand: rand.IntN}
+}

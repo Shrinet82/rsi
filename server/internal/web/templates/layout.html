@@ -16,6 +16,8 @@
     <nav aria-label="Main">
       <a class="navlink" href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}>My work {{with .Side.MyOpen}}<span class="count">{{.}}</span>{{end}}</a>
       <a class="navlink" href="/tickets" {{if eq .Nav "tickets"}}aria-current="page"{{end}}>Tickets</a>
+      <a class="navlink" href="/review" {{if eq .Nav "review"}}aria-current="page"{{end}}>Review {{with .Side.ReviewOpen}}<span class="count">{{.}}</span>{{end}}</a>
+      <a class="navlink" href="/learning" {{if eq .Nav "learning"}}aria-current="page"{{end}}>Learning</a>
       <a class="navlink" href="/tickets/new" {{if eq .Nav "new"}}aria-current="page"{{end}}>New ticket</a>
       {{if eq .Session.Role "admin"}}<a class="navlink" href="/admin/areas" {{if eq .Nav "areas"}}aria-current="page"{{end}}>Settings</a>{{end}}
     </nav>
@@ -41,6 +43,7 @@
       </form>
     </header>
     <main class="content" id="main">
+      {{with .Side.Pause}}<p class="banner" role="status">{{.}}</p>{{end}}
       {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
       {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
       {{template "content" .}}

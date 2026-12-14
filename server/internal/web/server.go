@@ -20,6 +20,7 @@ import (
 
 	"github.com/Shrinet82/rsi/server/internal/auth"
 	"github.com/Shrinet82/rsi/server/internal/config"
+	"github.com/Shrinet82/rsi/server/internal/learning"
 	"github.com/Shrinet82/rsi/server/internal/store"
 	"github.com/Shrinet82/rsi/server/internal/tickets"
 )
@@ -58,20 +59,22 @@ type Server struct {
 	hasher   *auth.Hasher
 	throttle *auth.Throttle
 	tickets  *tickets.Service
+	learn    *learning.Service
 	now      func() time.Time
 }
 
-// New builds the HTTP handler.
-func New(cfg config.Config, st *store.Store, log *slog.Logger) (http.Handler, error) {
-	return newServer(cfg, st, log, auth.NewHasher(auth.DefaultParams), time.Now)
+// New builds the HTTP handler; learn runs the triage and review rules.
+func New(cfg config.Config, st *store.Store, log *slog.Logger, learn *learning.Service) (http.Handler, error) {
+	return newServer(cfg, st, log, learn, auth.NewHasher(auth.DefaultParams), time.Now)
 }
 
-var pageNames = []string{"home.html", "login.html", "setup.html", "tickets.html", "ticket.html", "ticket_new.html", "areas.html", "message.html"}
+var pageNames = []string{"home.html", "login.html", "setup.html", "tickets.html", "ticket.html", "ticket_new.html", "areas.html", "message.html",
+	"review.html", "learning.html"}
 
-func newServer(cfg config.Config, st *store.Store, log *slog.Logger, hasher *auth.Hasher, now func() time.Time) (http.Handler, error) {
+func newServer(cfg config.Config, st *store.Store, log *slog.Logger, learn *learning.Service, hasher *auth.Hasher, now func() time.Time) (http.Handler, error) {
 	svc := tickets.New(st)
 	svc.Now = now
-	s := &Server{cfg: cfg, store: st, log: log, pages: map[string]*template.Template{}, hasher: hasher, now: now, tickets: svc,
+	s := &Server{cfg: cfg, store: st, log: log, pages: map[string]*template.Template{}, hasher: hasher, now: now, tickets: svc, learn: learn,
 		sessions: &auth.Sessions{W: st.W, R: st.R, Secure: cfg.SecureCookies(), Now: now}, throttle: auth.NewThrottle(now)}
 	funcs := s.funcs()
 	for _, page := range pageNames {
@@ -108,11 +111,15 @@ func newServer(cfg config.Config, st *store.Store, log *slog.Logger, hasher *aut
 			r.Post("/tickets/{id}/comments", s.ticketComment)
 			r.Post("/tickets/{id}/links", s.ticketLink)
 			r.Post("/tickets/{id}/links/delete", s.ticketUnlink)
+			r.Get("/review", s.reviewPage)
+			r.Post("/review/{id}", s.reviewPost)
+			r.Get("/learning", s.learningPage)
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireAdmin)
 				r.Get("/admin/areas", s.areaList)
 				r.Post("/admin/areas", s.areaSave)
 				r.Post("/admin/areas/{id}", s.areaSave)
+				r.Post("/learning/improve", s.improveNow)
 			})
 		})
 	})
@@ -231,8 +238,10 @@ type page struct {
 
 // sideData is what the sidebar shows on every signed-in page.
 type sideData struct {
-	Areas  []tickets.Area
-	MyOpen int
+	Areas      []tickets.Area
+	MyOpen     int
+	ReviewOpen int
+	Pause      string // why triage is waiting, shown as a banner
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
@@ -248,7 +257,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 			s.fail(w, "sidebar count", err)
 			return
 		}
-		p.Side = sideData{Areas: areas, MyOpen: mine}
+		p.Side = sideData{Areas: areas, MyOpen: mine, ReviewOpen: s.learn.OpenCount(r.Context()), Pause: s.learn.Pause(r.Context())}
 	}
 	var buf strings.Builder
 	if err := s.pages[name].ExecuteTemplate(&buf, "layout", p); err != nil {
@@ -275,6 +284,15 @@ func (s *Server) funcs() template.FuncMap {
 		"markdown":   markdown,
 		"cssVersion": func() string { return cssVersion },
 		"jsVersion":  func() string { return jsVersion },
+		"trustText": func(tau float64) string {
+			if tau > 1 {
+				return "Never yet: the model decides, with your reviews as examples."
+			}
+			return fmt.Sprintf("When the learner is at least %.0f%% sure; otherwise the model decides.", tau*100)
+		},
+		"attemptLabel": func(s string) string {
+			return map[string]string{"promoted": "Promoted", "rejected": "Rejected", "no_candidate": "Nothing better"}[s]
+		},
 		"priorityLabel": func(p string) string {
 			return map[string]string{"P1": "Urgent", "P2": "High", "P3": "Low"}[p]
 		},

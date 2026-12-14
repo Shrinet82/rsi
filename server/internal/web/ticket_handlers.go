@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Shrinet82/rsi/server/internal/learning"
 	"github.com/Shrinet82/rsi/server/internal/tickets"
 )
 
@@ -162,20 +163,24 @@ func (s *Server) ticketCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "create ticket", err)
 		return
 	}
+	if err := s.learn.EnqueueTriage(r.Context(), id, 1); err != nil {
+		s.log.Error("enqueue triage", "ticket", id, "err", err) // the ticket exists; a later edit can enqueue again
+	}
 	http.Redirect(w, r, fmt.Sprintf("/tickets/%d", id), http.StatusSeeOther)
 }
 
 // --- view and change -------------------------------------------------------------------------------------------
 
 type ticketData struct {
-	Ticket   tickets.Ticket
-	Tab      string // all, comments or history
-	Comments int
-	Timeline []tickets.Entry
-	Links    []tickets.Link
-	Choices  choices
-	Saved    bool
-	Conflict bool
+	Ticket     tickets.Ticket
+	Suggestion *learning.Item // the open suggestion, if any
+	Tab        string         // all, comments or history
+	Comments   int
+	Timeline   []tickets.Entry
+	Links      []tickets.Link
+	Choices    choices
+	Saved      bool
+	Conflict   bool
 }
 
 func (s *Server) ticketID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -228,6 +233,10 @@ func (s *Server) showTicket(w http.ResponseWriter, r *http.Request, id int64, st
 		}
 	}
 	d.Ticket, d.Timeline, d.Links, d.Choices = t, shown, links, ch
+	if d.Suggestion, err = s.learn.OpenFor(r.Context(), id); err != nil {
+		s.fail(w, "open suggestion", err)
+		return
+	}
 	d.Saved = r.URL.Query().Get("saved") == "1"
 	p.Title, p.Nav, p.Data = t.Key()+" "+t.Title, "tickets", d
 	if p.Form == nil {
@@ -257,7 +266,18 @@ func (s *Server) ticketUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	sess, _ := sessionOf(r)
 	version, _ := strconv.ParseInt(r.PostFormValue("version"), 10, 64)
+	before, _ := s.tickets.Get(r.Context(), id)
 	err := s.tickets.Update(r.Context(), sess.UserID, id, version, fieldsFrom(r))
+	if err == nil {
+		after, gerr := s.tickets.Get(r.Context(), id)
+		if gerr == nil {
+			fieldsChanged := before.AreaID != after.AreaID || before.Priority != after.Priority
+			textChanged := before.Title != after.Title || before.Body != after.Body
+			if lerr := s.learn.TicketEdited(r.Context(), sess.UserID, id, after.Version, after.AreaID, after.Priority, fieldsChanged, textChanged); lerr != nil {
+				s.log.Error("review rules after edit", "ticket", id, "err", lerr)
+			}
+		}
+	}
 	typed := formOf(r, "title", "body", "status", "area", "priority", "assignee")
 	switch {
 	case errors.Is(err, tickets.ErrConflict):

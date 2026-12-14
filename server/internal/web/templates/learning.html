@@ -1,0 +1,49 @@
+{{define "heading"}}Learning{{end}}
+{{define "content"}}
+{{$s := .Data}}{{$g := $s.Gate}}
+<p class="lede">The agent learns two ways. Every review becomes an example it shows the model next time, which helps at once. A small learner also studies your reviews, and the gate decides when it may override the model: only after it proves itself on reviews it has never seen.</p>
+
+<section class="stats" aria-label="Summary">
+  <div class="stat"><span class="v">{{$s.Reviews}}</span><span class="k">reviews</span><span class="s">{{$s.Accepted}} accepted · {{$s.Edited}} fixed · {{$s.Dismissed}} dismissed</span></div>
+  <div class="stat"><span class="v">{{$s.Open}}</span><span class="k">waiting for review</span><span class="s"><a href="/review">Open the queue</a></span></div>
+  <div class="stat"><span class="v">${{printf "%.4f" $s.MonthCost}}</span><span class="k">model cost this month</span><span class="s">{{$s.MonthCalls}} {{plural $s.MonthCalls "call" "calls"}}</span></div>
+</section>
+
+<h2 class="section-title">Next improvement attempt</h2>
+<div class="gate">
+  <meter class="meter" min="0" max="{{$g.Need}}" value="{{$g.Fresh}}" aria-label="{{$g.Fresh}} of {{$g.Need}} reviews ready">{{$g.Fresh}} of {{$g.Need}}</meter>
+  <p>{{if $g.Ready}}<b>Ready.</b> {{$g.Fresh}} reviews are old enough to test on.{{else}}<b>{{$g.Fresh}} of {{$g.Need}}</b> reviews ready. {{if $g.Waiting}}{{$g.Waiting}} more {{plural $g.Waiting "is" "are"}} still inside the 14-day window where people may change their mind.{{end}}{{end}}</p>
+  <p class="faint">Reviews count only after 14 days, so the gate never tests on answers that might still change. Each attempt needs at least as many fresh reviews as all earlier attempts together, so its test keeps getting stronger.</p>
+  {{if eq .Session.Role "admin"}}
+  <form method="post" action="/learning/improve">
+    <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+    <button type="submit" {{if not $g.Ready}}disabled{{end}}>Try to improve now</button>
+  </form>
+  {{end}}
+</div>
+
+<h2 class="section-title">What the learner may decide</h2>
+<dl class="kv trust">
+  <dt>Area</dt><dd>{{trustText $s.Trust.Area}}</dd>
+  <dt>Priority</dt><dd>{{trustText $s.Trust.Priority}}</dd>
+  <dt>Since</dt><dd><time datetime="{{$s.Trust.Since}}" title="{{fulltime $s.Trust.Since}}">{{ago $s.Trust.Since}}</time></dd>
+</dl>
+
+<h2 class="section-title">Attempts</h2>
+{{if $s.Attempts}}
+<ul class="attempts">
+  {{range $s.Attempts}}
+  <li>
+    <span class="att-status {{.Status}}">{{attemptLabel .Status}}</span>
+    <span class="att-reason">{{.Reason}}</span>
+    <span class="faint">{{if .JudgeN}}tested on {{.JudgeN}} reviews{{end}}{{if .MDE.Valid}}, could detect +{{printf "%.1f" .MDE.Float64}} points{{end}}</span>
+    <time class="faint" datetime="{{.At}}" title="{{fulltime .At}}">{{ago .At}}</time>
+  </li>
+  {{end}}
+</ul>
+<p class="faint">Each attempt has at most a 5% chance of promoting by luck, so over many attempts a lucky promotion becomes more likely. Every attempt stays listed here.</p>
+{{else}}
+<p class="faint">No attempts yet. The first one runs on its own once enough reviews are ready.</p>
+{{end}}
+{{if $s.FailedJobs}}<p class="error">{{$s.FailedJobs}} background {{plural $s.FailedJobs "job" "jobs"}} failed. Check the server log.</p>{{end}}
+{{end}}

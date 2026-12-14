@@ -42,7 +42,7 @@ type Entry struct {
 func (s *Service) Timeline(ctx context.Context, id int64) ([]Entry, error) {
 	rows, err := s.R.QueryContext(ctx,
 		"SELECT c.created_at, coalesce(u.name, 'Agent'), c.is_agent, c.body, '', '', '', '', 0 AS ord, c.id FROM comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.ticket_id=? "+
-			"UNION ALL SELECT e.created_at, coalesce(u.name, 'System'), e.actor_kind='agent', '', e.kind, coalesce(e.field,''), coalesce(e.old,''), coalesce(e.new,''), 1, e.id "+
+			"UNION ALL SELECT e.created_at, coalesce(u.name, CASE e.actor_kind WHEN 'agent' THEN 'Agent' ELSE 'System' END), e.actor_kind='agent', '', e.kind, coalesce(e.field,''), coalesce(e.old,''), coalesce(e.new,''), 1, e.id "+
 			"FROM events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.ticket_id=? AND e.kind!='commented' ORDER BY 1, 9 DESC, 10", id, id)
 	if err != nil {
 		return nil, err

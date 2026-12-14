@@ -22,6 +22,22 @@
       <button class="primary save" type="submit">Save</button>
     </form>
 
+    {{with $d.Suggestion}}
+    <div class="suggest" role="region" aria-label="Agent suggestion">
+      {{if .Blind}}<span>The agent has an answer for this ticket. It is a blind review: choose on the <a href="/review#s{{.SuggestionID}}">Review page</a> without seeing it.</span>
+      {{else if .NeedsHuman}}<span>The agent could not decide. Pick the area and priority above, or use the <a href="/review#s{{.SuggestionID}}">Review page</a>.</span>
+      {{else}}
+      <span>Agent suggests <span class="tag">{{.SugAreaName.String}}</span> {{template "pri" .SugPriority}} {{priorityLabel .SugPriority.String}}
+        {{if or .LearnerArea .LearnerPriority}}<span class="learned" title="This part came from what your team taught it">learned</span>{{end}}</span>
+      <form method="post" action="/review/{{.SuggestionID}}">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <input type="hidden" name="from" value="ticket">
+        <button class="primary" type="submit" name="action" value="accept">Accept</button>
+      </form>
+      {{end}}
+    </div>
+    {{end}}
+
     {{if $t.Body}}<div class="prose">{{markdown $t.Body}}</div>{{else}}<p class="prose none">No description.</p>{{end}}
 
     <details class="edit" {{if or .Error $d.Conflict}}open{{end}}>
@@ -113,6 +129,9 @@
 
 {{define "eventtext"}}{{if eq .Kind "created"}}created this ticket
 {{else if eq .Kind "status_changed"}}changed status to <span class="si {{.New}}" aria-hidden="true"></span> {{statusLabel .New}}
+{{else if eq .Kind "suggested"}}suggested an area and priority
+{{else if eq .Kind "suggestion_accepted"}}accepted the agent's suggestion
+{{else if eq .Kind "suggestion_edited"}}reviewed the agent's suggestion and fixed it
 {{else if eq .Kind "linked"}}linked: {{.New}}
 {{else if eq .Kind "unlinked"}}removed link: {{.Old}}
 {{else if eq .Field "body"}}edited the description

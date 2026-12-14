@@ -546,6 +546,7 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
   - `server/internal/web/templates/{layout.html,ticket.html}`
   - `server/internal/web/static/app.css`
   - `server/internal/store/store_test.go`
+  - `server/internal/tickets/queries.go` (agent events show as "Agent")
   - `deploy/.env.example`, `deploy/docker-compose.yml`
   - `PROJECT_STATE.md`
 - **Gate numbers, settled by the elephant (2026-12-14):** as in Draft 3 section 7, with the 100-row minimum configurable as `RSI_GATE_MIN_FRESH`.

@@ -226,3 +226,49 @@ details.edit[open] > summary { margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ---- learning: banner, suggestion card, review queue, learning page ----------------------------------------- */
+.banner { border-radius: var(--r-3); padding: 8px 12px; margin: 4px 0 14px; background: var(--hover); color: var(--ink); box-shadow: inset 3px 0 0 var(--prog); }
+.learned { font-size: 10px; font-weight: 600; color: var(--accent); border: 1px solid var(--soft); border-radius: var(--r-1); padding: 0 5px; }
+.suggest { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: -8px 0 20px; padding: 8px 8px 8px 12px;
+  border-radius: var(--r-3); background: var(--raised); box-shadow: 0 0 0 1px var(--line); font-size: 12px; color: var(--muted); }
+.suggest > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.suggest button { min-height: 26px; height: 26px; }
+.review-count { margin: -4px 0 10px; font-size: 12px; }
+.review-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 860px; }
+.review-item { background: var(--raised); border-radius: var(--r-3); box-shadow: 0 0 0 1px var(--line); padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ri-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.ri-title { color: var(--ink); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ri-head time { font-size: 12px; white-space: nowrap; }
+.ri-body { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ri-sug { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.ri-sug.blind { color: var(--faint); font-style: italic; }
+.ri-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ri-form select { width: auto; min-width: 140px; }
+.dismiss { position: relative; }
+.dismiss > summary { list-style: none; cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 8px; border-radius: var(--r-2); }
+.dismiss > summary::-webkit-details-marker { display: none; }
+.dismiss > summary:hover, .dismiss[open] > summary { background: var(--hover); color: var(--ink); }
+.dismiss-menu { position: absolute; z-index: 3; top: 30px; left: 0; display: grid; min-width: 170px; padding: 4px; background: var(--raised); border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0, 0, 0, .10); }
+.dismiss-menu button { justify-content: flex-start; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 860px; margin-bottom: 8px; }
+@media (max-width: 760px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+.stat { background: var(--raised); border-radius: var(--r-3); box-shadow: 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 2px; }
+.stat .v { font-size: 20px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.stat .k { color: var(--muted); }
+.stat .s { color: var(--faint); font-size: 12px; }
+.gate { max-width: 860px; display: grid; gap: 8px; }
+.meter { width: 100%; height: 8px; }
+.meter::-webkit-meter-bar { background: var(--hover); border: 0; border-radius: var(--r-pill); height: 8px; }
+.meter::-webkit-meter-optimum-value, .meter::-webkit-meter-suboptimum-value, .meter::-webkit-meter-even-less-good-value { background: var(--btn); border-radius: var(--r-pill); }
+.meter::-moz-meter-bar { background: var(--btn); border-radius: var(--r-pill); }
+.gate button { width: max-content; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.trust { max-width: 860px; grid-template-columns: 90px minmax(0, 1fr); font-size: 13px; }
+.attempts { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; max-width: 860px; }
+.attempts li { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 6px 0; font-size: 12px; }
+@media (max-width: 760px) { .attempts li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.att-status { font-weight: 600; }
+.att-status.promoted { color: var(--ok); }
+.att-reason { color: var(--muted); overflow-wrap: anywhere; }
