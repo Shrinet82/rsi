@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,12 +22,13 @@ func open(t *testing.T, dir string) *Store {
 func TestMigrateFreshCreatesV1(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, t.TempDir())
+	files, _ := migrationFiles.ReadDir("migrations")
 	applied, err := s.Migrate(ctx)
-	if err != nil || len(applied) != 1 || applied[0] != 1 {
-		t.Fatalf("applied %v, err %v", applied, err)
+	if err != nil || len(applied) != len(files) || applied[0] != 1 {
+		t.Fatalf("applied %v of %d files, err %v", applied, len(files), err)
 	}
-	if v, _ := s.SchemaVersion(ctx); v != 1 {
-		t.Fatalf("schema version %d", v)
+	if v, _ := s.SchemaVersion(ctx); v != len(files) {
+		t.Fatalf("schema version %d, want %d", v, len(files))
 	}
 	var dbID, corpus string
 	s.R.QueryRow("SELECT value FROM meta WHERE key='db_id'").Scan(&dbID)
@@ -64,18 +66,21 @@ func TestMigrateBacksUpNonEmptyAndRollsBackAFailedFile(t *testing.T) {
 	if _, err := s.W.Exec("INSERT INTO users (email, name, role, created_at) VALUES ('a@x.test', 'A', 'admin', ?)", Now()); err != nil {
 		t.Fatal(err)
 	}
-	base, _ := os.ReadFile("migrations/0001_init.sql")
-	next := fstest.MapFS{
-		"0001_init.sql": {Data: base},
-		"0002_more.sql": {Data: []byte("CREATE TABLE extra (id INTEGER PRIMARY KEY);")},
-		"0003_bad.sql":  {Data: []byte("CREATE TABLE half (id INTEGER); THIS IS NOT SQL;")},
+	files, _ := migrationFiles.ReadDir("migrations")
+	next := fstest.MapFS{}
+	for _, f := range files {
+		body, _ := os.ReadFile("migrations/" + f.Name())
+		next[f.Name()] = &fstest.MapFile{Data: body}
 	}
+	n := len(files)
+	next[fmt.Sprintf("%04d_more.sql", n+1)] = &fstest.MapFile{Data: []byte("CREATE TABLE extra (id INTEGER PRIMARY KEY);")}
+	next[fmt.Sprintf("%04d_bad.sql", n+2)] = &fstest.MapFile{Data: []byte("CREATE TABLE half (id INTEGER); THIS IS NOT SQL;")}
 	applied, err := s.migrate(ctx, next)
-	if err == nil || len(applied) != 1 || applied[0] != 2 {
+	if err == nil || len(applied) != 1 || applied[0] != n+1 {
 		t.Fatalf("applied %v, err %v", applied, err)
 	}
-	if v, _ := s.SchemaVersion(ctx); v != 2 {
-		t.Fatalf("schema version %d, want 2 after the failed 0003", v)
+	if v, _ := s.SchemaVersion(ctx); v != n+1 {
+		t.Fatalf("schema version %d, want %d after the failed file", v, n+1)
 	}
 	var half int
 	s.R.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='half'").Scan(&half)
