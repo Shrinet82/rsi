@@ -230,3 +230,68 @@ func versionLess(a, b string) bool {
 	}
 	return false
 }
+
+// Restore replaces <dataDir>/rsi.db with a backup. Run it only while the server is stopped
+// (`docker compose run --rm rsi-server restore /data/backups/<file>`). The current database is backed up first; the
+// restored copy gets a new db_id and a higher corpus_version, so the brain never serves a stale corpus, and its
+// leftover running jobs are requeued.
+func Restore(ctx context.Context, dataDir, src string) (string, error) {
+	probe, err := sql.Open("sqlite", "file:"+src+"?mode=ro")
+	if err != nil {
+		return "", err
+	}
+	var version string
+	err = probe.QueryRowContext(ctx, "SELECT value FROM meta WHERE key='schema_version'").Scan(&version)
+	probe.Close()
+	if err != nil {
+		return "", fmt.Errorf("%s is not an RSI database: %w", src, err)
+	}
+	path := filepath.Join(dataDir, "rsi.db")
+	var saved string
+	if _, err := os.Stat(path); err == nil {
+		cur, err := Open(ctx, dataDir)
+		if err != nil {
+			return "", err
+		}
+		saved, err = cur.Backup(ctx)
+		cur.Close()
+		if err != nil {
+			return "", fmt.Errorf("backing up the current database first: %w", err)
+		}
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return "", err
+	}
+	tmp := path + ".restoring"
+	if err := os.WriteFile(tmp, data, 0o640); err != nil {
+		return "", err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return "", err
+	}
+	st, err := Open(ctx, dataDir)
+	if err != nil {
+		return saved, err
+	}
+	defer st.Close()
+	if _, err := st.W.ExecContext(ctx, "UPDATE meta SET value=? WHERE key='db_id'", newID()); err != nil {
+		return saved, err
+	}
+	if _, err := st.W.ExecContext(ctx, "UPDATE meta SET value=CAST(value AS INTEGER)+1000 WHERE key='corpus_version'"); err != nil {
+		return saved, err
+	}
+	var hasJobs int
+	_ = st.W.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='jobs'").Scan(&hasJobs)
+	if hasJobs == 1 {
+		if _, err := st.W.ExecContext(ctx, "UPDATE jobs SET state='queued', lease_id=NULL, lease_until=NULL WHERE state='running'"); err != nil {
+			return saved, err
+		}
+	}
+	return saved, nil
+}

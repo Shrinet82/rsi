@@ -4,6 +4,7 @@
 //	rsi-server migrate      apply pending migrations and exit
 //	rsi-server setup-link   print a fresh first-admin setup link (only while no admin exists)
 //	rsi-server backup       write an online backup to <RSI_DATA_DIR>/backups
+//	rsi-server restore F    replace the database with backup F (server stopped; the current one is backed up first)
 //	rsi-server healthcheck  exit 0 if /healthz answers on the local listener (for container healthchecks)
 package main
 
@@ -40,6 +41,23 @@ func main() {
 func run(cmd string) error {
 	if cmd == "healthcheck" {
 		return healthcheck(os.Getenv("RSI_LISTEN"))
+	}
+	if cmd == "restore" {
+		if len(os.Args) != 3 {
+			return errors.New("usage: rsi-server restore <backup file>   (stop the server first)")
+		}
+		dir := os.Getenv("RSI_DATA_DIR")
+		if dir == "" {
+			dir = "/data"
+		}
+		saved, err := store.Restore(context.Background(), dir, os.Args[2])
+		if saved != "" {
+			fmt.Println("previous database saved as", saved)
+		}
+		if err == nil {
+			fmt.Println("restored", os.Args[2], "; start the server again")
+		}
+		return err
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -92,7 +110,7 @@ func run(cmd string) error {
 		}
 		return err
 	default:
-		return fmt.Errorf("unknown command %q (serve, migrate, setup-link, backup, healthcheck)", cmd)
+		return fmt.Errorf("unknown command %q (serve, migrate, setup-link, backup, restore, healthcheck)", cmd)
 	}
 }
 

@@ -1,0 +1,29 @@
+# RSI from the published images. Installed by install.sh as docker-compose.yml; see docs/INSTALL.md.
+#   docker compose up -d
+#   docker compose logs rsi-server | grep "setup link"
+services:
+  rsi-server:
+    image: ghcr.io/shrinet82/rsi-server:${RSI_VERSION:-v0.2.0}
+    env_file: .env
+    ports: ["${RSI_PORT:-8080}:8080"]
+    volumes: ["rsi-data:/data"]
+    restart: unless-stopped
+    depends_on:
+      rsi-brain:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/rsi-server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  rsi-brain:
+    image: ghcr.io/shrinet82/rsi-brain:${RSI_VERSION:-v0.2.0}
+    env_file: .env
+    restart: unless-stopped
+    # To use an AWS profile instead of keys, set AWS_PROFILE in .env and mount your AWS config read-only:
+    # volumes: ["~/.aws:/home/nonroot/.aws:ro"]
+    # environment: {HOME: /home/nonroot}
+
+volumes:
+  rsi-data: {}

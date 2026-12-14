@@ -146,3 +146,39 @@ func TestVersionLess(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreReplacesTheDatabaseWithANewIdentity(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.W.Exec("INSERT INTO users (email, name, role, created_at) VALUES ('a@x.test', 'A', 'admin', ?)", Now())
+	backup, _ := s.Backup(ctx)
+	var oldID string
+	s.R.QueryRow("SELECT value FROM meta WHERE key='db_id'").Scan(&oldID)
+	s.W.Exec("INSERT INTO users (email, name, role, created_at) VALUES ('b@x.test', 'B', 'member', ?)", Now())
+	s.Close()
+
+	if _, err := Restore(ctx, dir, filepath.Join(dir, "nope.db")); err == nil {
+		t.Fatal("a missing or foreign file must be refused")
+	}
+	saved, err := Restore(ctx, dir, backup)
+	if err != nil || saved == "" {
+		t.Fatalf("restore: %v (saved %q)", err, saved)
+	}
+	r, _ := Open(ctx, dir)
+	defer r.Close()
+	var users int
+	var newID, corpus string
+	r.R.QueryRow("SELECT count(*) FROM users").Scan(&users)
+	r.R.QueryRow("SELECT value FROM meta WHERE key='db_id'").Scan(&newID)
+	r.R.QueryRow("SELECT value FROM meta WHERE key='corpus_version'").Scan(&corpus)
+	if users != 1 || newID == oldID || corpus != "1000" {
+		t.Fatalf("restored users=%d db_id changed=%v corpus=%s", users, newID != oldID, corpus)
+	}
+}
