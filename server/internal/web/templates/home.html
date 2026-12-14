@@ -1,6 +1,23 @@
 {{define "content"}}
-<section class="card">
-  <h1>Welcome, {{.Session.Name}}</h1>
-  <p>You are signed in as {{.Session.Email}} ({{.Session.Role}}). Tickets arrive in the next milestone.</p>
-</section>
+{{$w := .Data.Work}}
+{{if and (eq $w.Count 0) (not $w.Unassigned)}}
+<div class="empty">
+  <strong>Nothing is assigned to you</strong>
+  <p>Tickets assigned to you show up here, grouped by status. New tickets in areas you own also appear here until someone takes them.</p>
+  <div class="row"><a class="btn primary" href="/tickets/new">New ticket</a><a class="btn" href="/tickets">Browse all tickets</a></div>
+</div>
+{{else}}
+  {{range $g := .Data.Groups}}{{with index $w.ByStatus $g}}
+  <section class="group" aria-labelledby="g-{{$g}}">
+    <div class="group-head"><h2 id="g-{{$g}}"><span class="status {{$g}}">{{statusLabel $g}}</span></h2><span class="muted">{{len .}}</span></div>
+    {{template "tickettable" .}}
+  </section>
+  {{end}}{{end}}
+  {{with $w.Unassigned}}
+  <section class="group" aria-labelledby="g-unassigned">
+    <div class="group-head"><h2 id="g-unassigned">Unassigned in your areas</h2><span class="muted">{{len .}}</span></div>
+    {{template "tickettable" .}}
+  </section>
+  {{end}}
+{{end}}
 {{end}}

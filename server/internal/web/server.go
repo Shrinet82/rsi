@@ -3,12 +3,17 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -16,6 +21,7 @@ import (
 	"github.com/Shrinet82/rsi/server/internal/auth"
 	"github.com/Shrinet82/rsi/server/internal/config"
 	"github.com/Shrinet82/rsi/server/internal/store"
+	"github.com/Shrinet82/rsi/server/internal/tickets"
 )
 
 //go:embed templates/*.html
@@ -30,6 +36,16 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 
 type ctxKey struct{}
 
+// cssVersion changes whenever app.css changes, so browsers never keep a stale stylesheet after an upgrade.
+var cssVersion = func() string {
+	b, err := staticFiles.ReadFile("static/app.css")
+	if err != nil {
+		return "0"
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:6])
+}()
+
 // Server holds what the handlers need.
 type Server struct {
 	cfg      config.Config
@@ -39,6 +55,7 @@ type Server struct {
 	sessions *auth.Sessions
 	hasher   *auth.Hasher
 	throttle *auth.Throttle
+	tickets  *tickets.Service
 	now      func() time.Time
 }
 
@@ -47,11 +64,16 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (http.Handler, er
 	return newServer(cfg, st, log, auth.NewHasher(auth.DefaultParams), time.Now)
 }
 
+var pageNames = []string{"home.html", "login.html", "setup.html", "tickets.html", "ticket.html", "ticket_new.html", "areas.html", "message.html"}
+
 func newServer(cfg config.Config, st *store.Store, log *slog.Logger, hasher *auth.Hasher, now func() time.Time) (http.Handler, error) {
-	s := &Server{cfg: cfg, store: st, log: log, pages: map[string]*template.Template{}, hasher: hasher, now: now,
+	svc := tickets.New(st)
+	svc.Now = now
+	s := &Server{cfg: cfg, store: st, log: log, pages: map[string]*template.Template{}, hasher: hasher, now: now, tickets: svc,
 		sessions: &auth.Sessions{W: st.W, R: st.R, Secure: cfg.SecureCookies(), Now: now}, throttle: auth.NewThrottle(now)}
-	for _, page := range []string{"home.html", "login.html", "setup.html"} {
-		t, err := template.ParseFS(templateFiles, "templates/layout.html", "templates/"+page)
+	funcs := s.funcs()
+	for _, page := range pageNames {
+		t, err := template.New(page).Funcs(funcs).ParseFS(templateFiles, "templates/layout.html", "templates/"+page)
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +98,24 @@ func newServer(cfg config.Config, st *store.Store, log *slog.Logger, hasher *aut
 			r.Use(s.requireSession, s.requireCSRF)
 			r.Get("/", s.home)
 			r.Post("/logout", s.logout)
+			r.Get("/tickets", s.ticketList)
+			r.Get("/tickets/new", s.ticketNewForm)
+			r.Post("/tickets", s.ticketCreate)
+			r.Get("/tickets/{id}", s.ticketView)
+			r.Post("/tickets/{id}", s.ticketUpdate)
+			r.Post("/tickets/{id}/comments", s.ticketComment)
+			r.Post("/tickets/{id}/links", s.ticketLink)
+			r.Post("/tickets/{id}/links/delete", s.ticketUnlink)
+			r.Group(func(r chi.Router) {
+				r.Use(s.requireAdmin)
+				r.Get("/admin/areas", s.areaList)
+				r.Post("/admin/areas", s.areaSave)
+				r.Post("/admin/areas/{id}", s.areaSave)
+			})
 		})
+	})
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		s.message(w, r, http.StatusNotFound, "Not found", "There is nothing at this address.")
 	})
 	return r, nil
 }
@@ -132,6 +171,16 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sess, _ := sessionOf(r); sess.Role != "admin" {
+			s.message(w, r, http.StatusForbidden, "Admins only", "Ask an admin of this RSI to make this change.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // requireCSRF checks every state-changing request made with a session.
 func (s *Server) requireCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,31 +215,118 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "home.html", page{Title: "RSI"})
-}
-
 // page is the data every template gets; Session is filled in by render.
 type page struct {
 	Title   string
+	Nav     string // the active sidebar item
 	Session *auth.Session
 	Error   string
+	Notice  string
 	Form    map[string]string
+	Data    any
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	if sess, ok := sessionOf(r); ok {
 		p.Session = &sess
 	}
+	var buf strings.Builder
+	if err := s.pages[name].ExecuteTemplate(&buf, "layout", p); err != nil {
+		s.fail(w, "render "+name, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := s.pages[name].ExecuteTemplate(w, "layout", p); err != nil {
-		s.log.Error("render", "page", name, "err", err)
-	}
+	_, _ = w.Write([]byte(buf.String()))
+}
+
+func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, title, text string) {
+	s.render(w, r, status, "message.html", page{Title: title, Data: text})
 }
 
 func (s *Server) fail(w http.ResponseWriter, what string, err error) {
 	s.log.Error(what, "err", err)
 	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
+func (s *Server) funcs() template.FuncMap {
+	return template.FuncMap{
+		"markdown":    markdown,
+		"cssVersion":  func() string { return cssVersion },
+		"statusLabel": tickets.StatusLabel,
+		"statuses":    func() []string { return tickets.Statuses },
+		"priorities":  func() []string { return tickets.Priorities },
+		"linkChoices": func() any { return tickets.LinkChoices },
+		"initials":    initials,
+		"ago":         func(ts string) string { return ago(ts, s.now()) },
+		"fulltime":    fulltime,
+		"key":         func(id int64) string { return fmt.Sprintf("RSI-%d", id) },
+		"fieldset": func(ch choices, form map[string]string, withStatus bool) fieldSet {
+			return fieldSet{Choices: ch, Form: form, WithStatus: withStatus}
+		},
+		"plural": func(n int, one, many string) string {
+			if n == 1 {
+				return one
+			}
+			return many
+		},
+	}
+}
+
+// fieldSet feeds the shared status/priority/area/assignee selects.
+type fieldSet struct {
+	Choices    choices
+	Form       map[string]string
+	WithStatus bool
+}
+
+// initials of a display name: "Ana Admin" -> "AA", "ben" -> "B".
+func initials(name string) string {
+	var out []rune
+	for _, w := range strings.Fields(name) {
+		for _, c := range w {
+			if unicode.IsLetter(c) || unicode.IsDigit(c) {
+				out = append(out, unicode.ToUpper(c))
+				break
+			}
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "?"
+	}
+	return string(out)
+}
+
+// ago is a short relative time: "just now", "5m", "3h", "2d", then a date.
+func ago(ts string, now time.Time) string {
+	t, err := time.Parse(store.TimeFormat, ts)
+	if err != nil {
+		return ts
+	}
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	case t.Year() == now.Year():
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+func fulltime(ts string) string {
+	t, err := time.Parse(store.TimeFormat, ts)
+	if err != nil {
+		return ts
+	}
+	return t.Format("2 Jan 2006, 15:04 UTC")
 }

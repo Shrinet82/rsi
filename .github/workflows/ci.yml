@@ -88,7 +88,7 @@ jobs:
           curl -fsS -c jar -b jar -o /dev/null -H "Origin: http://localhost:8080" --data-urlencode "token=${link#*token=}" \
             -d "name=CI Admin&email=ci@example.com&password=tangerine-orbit-74&password2=tangerine-orbit-74" \
             http://localhost:8080/setup
-          curl -fsS -b jar http://localhost:8080/ | grep -q "Welcome, CI Admin"
+          curl -fsS -b jar http://localhost:8080/ | grep -q ">CI Admin</span>"
       - name: the brain container is healthy
         run: |
           for i in $(seq 1 60); do

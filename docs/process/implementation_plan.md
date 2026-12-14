@@ -504,3 +504,21 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
 - **Two deviations from Draft 3, decided while building:**
   - The `ticket_mode` validator also accepts an extra `is_ticket` key (and ignores it), so models and the fake that add it are not rejected.
   - `/v1/improve` answers `status: not_ready` (nothing recorded) when the trigger condition does not hold.
+
+**Milestone 3 (tickets) file allowlist:**
+- **New:**
+  - `server/internal/store/migrations/0002_tickets.sql`
+  - `server/internal/tickets/{tickets.go,areas.go,links.go,queries.go,tickets_test.go}`
+  - `server/internal/web/{ticket_handlers.go,admin_handlers.go,markdown.go,tickets_web_test.go}`
+  - `server/internal/web/templates/{tickets.html,ticket.html,ticket_new.html,areas.html,message.html}`
+- **Modify:**
+  - `server/internal/web/{server.go,server_test.go,auth_test.go}`
+  - `server/internal/web/templates/{login.html,setup.html}`
+  - `server/internal/store/store_test.go` (migration tests generalized to any number of migrations)
+  - `.github/workflows/ci.yml` (the smoke test's signed-in check)
+  - `server/internal/web/templates/{layout.html,home.html}`
+  - `server/internal/web/static/app.css`
+  - `server/go.mod`, `server/go.sum` (goldmark)
+  - `PROJECT_STATE.md`
+- **Design files (new, at the user's request to use the design skills):** `.tastemaker/style-lock.md`, `.tastemaker/decisions.log`.
+- **Deviations from Draft 3:** pages use plain HTML forms and full page loads; htmx and its 30-second refresh wait until a page needs partial updates. "Possibly related" stays deferred to v1.1.

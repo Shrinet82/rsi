@@ -73,7 +73,7 @@ func TestCSPHeader(t *testing.T) {
 			t.Errorf("%s: missing nosniff", path)
 		}
 	}
-	if !strings.Contains(get(h, "rsi.test:8080", "/login").Body.String(), `href="/static/app.css"`) {
+	if !strings.Contains(get(h, "rsi.test:8080", "/login").Body.String(), `href="/static/app.css?v=`) {
 		t.Error("layout does not link the stylesheet")
 	}
 }

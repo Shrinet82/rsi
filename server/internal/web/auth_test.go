@@ -117,7 +117,7 @@ func TestSetupThenHomeShowsTheAdmin(t *testing.T) {
 	}
 	cookie := e.setupAdmin(t)
 	body := e.do("GET", "/", cookie, nil, false).Body.String()
-	if !strings.Contains(body, "Welcome, Ana Admin") || !strings.Contains(body, "ana@example.com (admin)") {
+	if !strings.Contains(body, ">Ana Admin</span>") || !strings.Contains(body, "Nothing is assigned to you") || !strings.Contains(body, "/admin/areas") {
 		t.Fatalf("home: %s", body)
 	}
 }
