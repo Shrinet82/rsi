@@ -530,3 +530,22 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
   - **New:** `server/internal/web/static/app.js` (a few lines of progressive enhancement, self-hosted, CSP `script-src 'self'`), `design/variants/index.html`, `.tastemaker/reference-board.md`.
   - **Rewritten:** `app.css`, the page templates and `.tastemaker/style-lock.md`.
   - **Modified:** `server.go` (sidebar data, `jsVersion`, `priorityLabel`) and `ticket_handlers.go` (activity tabs).
+
+**Milestone 4 (review and learning) file allowlist:**
+- **New:**
+  - `server/internal/store/migrations/0003_learning.sql`
+  - `server/internal/jobs/{jobs.go,jobs_test.go}`
+  - `server/internal/learning/{learning.go,corpus.go,review.go,worker.go,learning_test.go}`
+  - `server/internal/web/{review_handlers.go,review_web_test.go}`
+  - `server/internal/web/templates/{review.html,learning.html}`
+- **Modify:**
+  - `server/internal/config/{config.go,config_test.go}` (brain URL and token, `RSI_GATE_MIN_FRESH`)
+  - `server/cmd/rsi-server/main.go` (start the worker)
+  - `server/internal/web/{server.go,ticket_handlers.go}`
+  - `server/internal/web/templates/{layout.html,ticket.html}`
+  - `server/internal/web/static/app.css`
+  - `server/internal/store/store_test.go`
+  - `deploy/.env.example`, `deploy/docker-compose.yml`
+  - `PROJECT_STATE.md`
+- **Gate numbers, settled by the elephant (2026-12-14):** as in Draft 3 section 7, with the 100-row minimum configurable as `RSI_GATE_MIN_FRESH`.
+- **Deviation:** the Learning page's blind-row gain needs per-row results from the brain (a contract change), so it is deferred to milestone 5. Blind reviews are still recorded.
