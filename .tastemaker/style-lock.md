@@ -1,65 +1,64 @@
-# Style lock: RSI web app (locked 2026-12-14)
+# Style lock: RSI web app (direction A, "Warm quiet", locked 2026-12-14)
 
-**Surface:** app shell (people work inside it daily). There is no marketing page. Mood: **technical / builder-facing**, applied to a dense tool, so it is quieter and denser than a landing page would be.
+**History:**
+- Direction 1 (cool blue, technical seed 7) was **rejected** by the user.
+- A was picked from three researched variants (`design/variants/index.html`; sources in `reference-board.md`).
 
-**Direction:** calm, dense, readable, Linear-like. The content is the ticket data. Chrome is hairline borders and one blue accent; colour carries state (status, priority) and always comes with a text label.
+**Surface:** app shell, mode Operate. Dials: variance 4, motion 3, density 7, art direction 6.
 
-## Palette (generated: `generate_palette.py --mood technical --seed 7`, light and dark from the same seed)
+**Thesis:** content leads and navigation recedes (Linear 2026). Structure is felt through tone, spacing and hover, not lines. The fields people change most sit under the title (Plane 2026).
+
+## Palette (warm neutral greys plus one indigo accent)
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| text | `#151b23` | `#eaf3fe` |
-| muted text | `#5a6472` | `#9aa4b2` |
-| bg (content canvas) | `#f2f8ff` | `#070a0f` |
-| surface (sidebar, cards) | `#e8eef5` | `#11151a` |
-| border (hairline, decorative) | `#d7dde5` | `#1c2126` |
-| input border (state, ≥3:1) | `#7d8796` | `#5d6775` |
-| primary (buttons, active nav) | `#2f73bc` | `#3276bf` |
-| on-primary | `#ffffff` | `#ffffff` |
-| link | `#2f73bc` on bg, `#2a68aa` on surface | `#79aef0` |
-| danger fill | `#b42318` | `#c0392b` |
+| bg (content) | `#fbfaf8` | `#191918` |
+| side (dimmer sidebar) | `#f4f3f0` | `#141413` |
+| raised (cards, comment bubbles) | `#ffffff` | `#201f1e` |
+| ink | `#1c1b19` | `#ecebe8` |
+| muted | `#6b6862` | `#a5a29b` |
+| faint (ids, times) | `#75716a` | `#8d8a83` |
+| line (soft, decorative) | `rgba(28,27,25,.07)` | `rgba(255,255,255,.07)` |
+| hover / soft fill | `rgba(28,27,25,.045)` / `.06` | `rgba(255,255,255,.045)` / `.07` |
+| accent (links, focus, primary button) | `#5552c8` | links `#a9a6ff`, button fill `#5f5bd8` |
+| in progress icon | `#c27c0e` | `#e8a33d` |
+| urgent and blocked icon | `#d14d3b` | `#ff7a6b` |
+| error text | `#b42318` | `#ffb3a8` |
 
-**Chips (text on fill, all ≥4.5:1):**
+## Color contract (all checked with `check_contrast.py`)
 
-| Chip | Light (text / fill) | Dark (text / fill) |
-| --- | --- | --- |
-| P1 | `#9f1d2b` / `#fde8ea` | `#ffa3ad` / `#3a1419` |
-| P2 | `#7a4f00` / `#fff1cf` | `#f5c76a` / `#33270c` |
-| P3 | `#4a5462` / `#e3e9f1` | `#c3cbd6` / `#1d232b` |
-| done | `#1f6f43` / `#e3f4ea` | `#7fd4a1` / `#10291b` |
-
-## Color contract (checked with `check_contrast.py`)
-
-- **Text-safe (≥4.5):** text on bg, surface and border; muted on bg and surface; on-primary on primary (light 4.88, dark 4.69); link on bg (light 4.57, dark 8.61); link-on-surface on surface (4.91, 7.96); every chip; white on danger (6.57, 5.44).
-- **UI-safe (≥3.0):** input border on bg (3.40, 3.46); primary as a focus ring or active-row accent.
-- **Decorative only:** border on bg or surface (hairlines); status dots (always followed by the status word).
-- **Never:** primary as body-text colour on surface in light mode (4.18); dark primary as link text (3.91).
+- **Text-safe:**
+  - ink, muted (5.32) and faint (4.65) on bg;
+  - dark: muted 6.90, faint 5.11, ink 14.76;
+  - white on the accent button: light 6.13, dark 5.28;
+  - links: light 5.87, dark 8.03;
+  - the urgent chip text: light 6.23, dark 8.74;
+  - error text: light 6.30, dark 10.28.
+- **UI-safe (icons):** in progress (3.26 light, 8.16 dark) and urgent (4.16 light, 6.91 dark).
+- **Decorative only:** lines and hover fills. State is never carried by colour alone: icons and pills always come with their word.
 
 ## Type
 
-System UI stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), with `ui-monospace` for ticket ids and timestamps only. The strict CSP and the no-download rule rule out Google Fonts; the mood's Archivo and Plex pairing would need self-hosted font files (a later, explicit decision).
+- **Families:** system UI stack; `ui-monospace` is not used for ids (tabular numerals in faint ink instead). Base 13 px.
+- **Sizes:** list rows 13, page heading 14/600, ticket title 22/650 with -0.01em tracking, section labels 11–12 faint.
 
-- **Scale:** 12, 13, 14 (base) and 16 px; page titles 20; ticket title 22.
-- **Weights:** 400 and 600. Line height 1.5 for body, 1.3 for headings.
+## Shape, density and motion
 
-## Density and spacing
-
-- **Scale:** 4, 8, 12, 16, 24, 32 px.
-- **Table rows:** 36 px. Card padding 16–24.
-- **Sidebar** 224 px. It becomes a top bar under 760 px.
-
-## Shape and motion
-
-- **Shape:** radius 6 px for inputs and buttons, 8 px for cards; chips are 4 px, not pills. No shadows: hairline borders do the separating.
-- **Motion:** colour and background transitions of 120 ms with ease-out, on hover and focus only. No entrance animation on rows (people scan them). `prefers-reduced-motion` removes the transitions.
+- **Shape:** radius tokens `--r-hair` 2, `--r-1` 4, `--r-2` 6 (inputs, nav rows, pills), `--r-3` 8 (raised cards), `--r-4` 12 (empty states, auth card) and `--r-pill`. No shadows except the 1 px ring on raised cards.
+- **Rows:** 38 px, borderless, hover fill. Group headers carry a status icon and a count.
+- **Motion:** background and colour transitions of 120 ms with ease-out, on hover and focus only. No row entrance animation. Reduced motion removes transitions.
 
 ## Shell mapping
 
-- **Sidebar:** surface, with a hairline on the right.
-- **Content:** bg.
-- **Active nav row:** primary fill with on-primary text (one treatment everywhere).
-- **Hover on inactive rows:** a border-coloured fill.
+- **Sidebar:** `side` fill, no border, workspace mark, nav, then an "Areas" section with counts, and the user at the bottom.
+- **Active nav row:** a soft fill (`.07`) with ink text, not the accent.
+- **Top bar:** shares `bg`, no hairline.
+- **Ticket page:** a document column (max 760 px), property pills under the title (inline selects that save on change; a Save button when JS is off), and a right rail of Details and Links.
+- **Activity tabs:** All, Comments and History, chosen by `?tab=` (server-side).
 
 ## Assets
 
-There are no photos or illustrations in v1, because the CSP allows only self-hosted images and the tool earns trust through data. Status uses a dot plus a word. Avatars are initials on a neutral fill (no colour coding, so nothing depends on colour alone).
+- **Images:** none (the CSP allows only self-hosted images).
+- **Status icons:** CSS circles (open: ring; in progress: half fill; blocked: red ring; done: filled; won't do: grey ring with a slash).
+- **Priority:** three bars.
+- **Avatars:** initials.

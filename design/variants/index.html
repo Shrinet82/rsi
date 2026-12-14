@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSI design directions (pick one)</title>
+<style>
+/* Picker chrome (neutral, not part of any direction) */
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e9e9e7; color: #1c1b19; }
+.picker { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #d9d8d4; }
+.picker strong { margin-right: 8px; }
+.picker label { cursor: pointer; padding: 5px 12px; border-radius: 999px; border: 1px solid #cfcdc8; font-weight: 600; }
+.pk { position: absolute; opacity: 0; pointer-events: none; }
+#pick-a:checked ~ .picker [for=pick-a], #pick-b:checked ~ .picker [for=pick-b], #pick-c:checked ~ .picker [for=pick-c] { background: #1c1b19; color: #fff; border-color: #1c1b19; }
+#pick-a:focus-visible ~ .picker [for=pick-a], #pick-b:focus-visible ~ .picker [for=pick-b], #pick-c:focus-visible ~ .picker [for=pick-c] { outline: 2px solid #1c1b19; outline-offset: 2px; }
+.variant { display: none; padding: 16px; gap: 16px; flex-direction: column; }
+#pick-a:checked ~ .va, #pick-b:checked ~ .vb, #pick-c:checked ~ .vc { display: flex; }
+.note { max-width: 980px; font-size: 13px; color: #4a4843; }
+.note b { color: #1c1b19; }
+.frame { border-radius: 10px; overflow: hidden; box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.08); max-width: 1180px; width: 100%; }
+.cap { font-size: 12px; font-weight: 600; color: #4a4843; margin-bottom: -8px; }
+.app { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 460px; }
+@media (max-width: 720px) { .app { grid-template-columns: minmax(0, 1fr); } .app > nav { display: none; } }
+.trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ============ A. Warm quiet (Linear 2026 lane) ============ */
+.va .app { --bg: #fbfaf8; --side: #f4f3f0; --ink: #1c1b19; --mut: #6b6862; --faint: #75716a; --line: rgba(28,27,25,.07); --hov: rgba(28,27,25,.045); --acc: #5552c8;
+  background: var(--bg); color: var(--ink); font: 13px/1.5 "Inter", system-ui, sans-serif; }
+.va nav { background: var(--side); padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; color: var(--mut); }
+.va .ws { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); padding: 4px 8px 12px; }
+.va .ws i { width: 18px; height: 18px; border-radius: 5px; background: var(--acc); }
+.va nav a { padding: 5px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
+.va nav a.on { background: rgba(28,27,25,.07); color: var(--ink); font-weight: 500; }
+.va nav small { color: var(--faint); }
+.va nav .sec { font-size: 11px; color: var(--faint); padding: 14px 8px 4px; }
+.va main { padding: 0; }
+.va .bar { display: flex; align-items: center; gap: 10px; padding: 12px 24px; }
+.va .bar h1 { font-size: 14px; font-weight: 600; margin: 0; flex: 1; }
+.va .seg { display: inline-flex; background: rgba(28,27,25,.05); border-radius: 7px; padding: 2px; }
+.va .seg span { padding: 2px 10px; border-radius: 5px; color: var(--mut); }
+.va .seg span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.va .filt { font-size: 12px; color: var(--mut); padding: 3px 8px; border-radius: 6px; border: 1px dashed rgba(28,27,25,.15); }
+.va .grp { padding: 14px 24px 4px; font-size: 12px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.va .grp em { font-style: normal; color: var(--faint); font-weight: 500; }
+.va .row { display: grid; grid-template-columns: 16px 62px minmax(0,1fr) auto auto 22px 54px; gap: 12px; align-items: center; height: 38px; padding: 0 24px; }
+.va .row:hover { background: var(--hov); }
+@media (max-width: 600px) { .va .row { grid-template-columns: 16px 48px minmax(0,1fr) auto 22px; padding: 0 12px; gap: 8px; } .va .row .lab, .va .row .when { display: none; } .va .bar, .va .grp { padding-left: 12px; padding-right: 12px; } .va .doc { padding: 20px 16px; } }
+@media (max-width: 600px) { .vb th:nth-child(5), .vb td:nth-child(5), .vb .bar .chip { display: none; } }
+.va .id { color: var(--faint); font-variant-numeric: tabular-nums; }
+.va .lab { font-size: 11px; color: var(--mut); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+.va .when { color: var(--faint); font-size: 12px; text-align: right; }
+.va .av { width: 20px; height: 20px; border-radius: 50%; background: #e4e1db; font-size: 9px; font-weight: 600; display: grid; place-items: center; color: #4a4843; }
+.va .st { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #8f8b84; }
+.va .st.prog { border-color: #c27c0e; background: conic-gradient(#c27c0e 0 50%, transparent 0); }
+.va .st.block { border-color: #d14d3b; }
+.va .pr { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+.va .pr b { width: 3px; background: #c9c6bf; border-radius: 1px; }
+.va .pr b:nth-child(1) { height: 5px; } .va .pr b:nth-child(2) { height: 8px; } .va .pr b:nth-child(3) { height: 11px; }
+.va .pr.p1 b { background: #d14d3b; } .va .pr.p2 b:nth-child(-n+2) { background: #6b6862; }
+.va .detail { display: grid; grid-template-columns: minmax(0,1fr) 240px; }
+@media (max-width: 900px) { .va .detail { grid-template-columns: minmax(0,1fr); } .va .detail aside { display: none; } }
+.va .doc { padding: 28px 40px; max-width: 760px; }
+.va .crumb { color: var(--faint); font-size: 12px; }
+.va .doc h2 { font-size: 22px; font-weight: 650; letter-spacing: -.01em; margin: 8px 0 12px; }
+.va .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.va .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: rgba(28,27,25,.05); font-size: 12px; }
+.va .doc p { margin: 0 0 10px; color: #33312d; }
+.va pre { background: rgba(28,27,25,.045); border-radius: 8px; padding: 10px 12px; font-size: 12px; margin: 0 0 16px; overflow: auto; }
+.va .tabs { display: flex; gap: 4px; margin: 26px 0 12px; }
+.va .tabs span { padding: 3px 10px; border-radius: 6px; color: var(--mut); font-size: 12px; }
+.va .tabs span.on { background: rgba(28,27,25,.06); color: var(--ink); font-weight: 500; }
+.va .ev { color: var(--mut); font-size: 12px; padding: 4px 0 4px 28px; }
+.va .ev b { color: var(--ink); font-weight: 500; }
+.va .cm { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px; padding: 8px 0; }
+.va .cm .body { background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 0 0 1px var(--line); }
+.va aside { border-left: 1px solid var(--line); padding: 28px 20px; display: grid; align-content: start; gap: 18px; font-size: 12px; }
+.va aside h4 { margin: 0 0 6px; font-size: 11px; color: var(--faint); font-weight: 500; }
+.va aside .kv { display: grid; grid-template-columns: 80px 1fr; gap: 6px 8px; color: var(--mut); }
+.va aside .kv span:nth-child(even) { color: var(--ink); }
+
+/* ============ B. Graphite (dark-first, Huly lane) ============ */
+.vb .app { --bg: #161618; --side: #0e0e10; --panel: #1d1d20; --ink: #ececef; --mut: #a1a1aa; --faint: #8d8d96; --line: #26262b; --acc: #9d8cff;
+  background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; }
+.vb nav { background: var(--side); padding: 10px 8px; display: flex; flex-direction: column; gap: 1px; color: var(--mut); border-right: 1px solid var(--line); }
+.vb .ws { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; padding: 4px 8px 10px; }
+.vb .ws i { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, var(--acc), #6d5df5); }
+.vb nav a { padding: 4px 8px; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
+.vb nav a.on { background: #24242a; color: var(--ink); }
+.vb kbd { font: 11px ui-monospace, monospace; color: var(--faint); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.vb nav .sec { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 12px 8px 4px; }
+.vb nav .tree a { padding-left: 20px; }
+.vb .bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.vb .bar h1 { font-size: 13px; margin: 0; font-weight: 600; }
+.vb .tab { color: var(--mut); padding: 3px 8px; border-radius: 5px; }
+.vb .tab.on { color: var(--ink); background: #24242a; }
+.vb .sp { flex: 1; }
+.vb .chip { font-size: 12px; color: var(--mut); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 8px; }
+.vb .chip b { color: var(--ink); font-weight: 500; }
+.vb table { width: 100%; border-collapse: collapse; }
+.vb th { text-align: left; font-weight: 500; font-size: 11px; color: var(--faint); padding: 6px 10px; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .04em; }
+.vb td { padding: 0 10px; height: 32px; border-bottom: 1px solid #1f1f23; white-space: nowrap; }
+.vb tr.sel td { background: rgba(157,140,255,.10); }
+.vb tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--acc); }
+.vb .id { font: 12px ui-monospace, monospace; color: var(--faint); }
+.vb .t { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.vb .s { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); }
+.vb .s::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: #74747d; }
+.vb .s.prog::before { background: #f5b84a; } .vb .s.block::before { background: #ff6b5e; }
+.vb .p { font: 600 11px ui-monospace, monospace; padding: 0 5px; border-radius: 3px; }
+.vb .p1 { color: #ff8a80; background: rgba(255,107,94,.14); } .vb .p2 { color: #f5c36b; background: rgba(245,184,74,.13); } .vb .p3 { color: var(--mut); background: #24242a; }
+.vb .av { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: #2c2c33; color: var(--mut); font-size: 9px; font-weight: 700; margin-right: 6px; vertical-align: middle; }
+.vb .foot { padding: 6px 12px; color: var(--faint); font-size: 12px; display: flex; gap: 16px; }
+.vb .split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+@media (max-width: 900px) { .vb .split { grid-template-columns: minmax(0,1fr); } .vb .split .props { display: none; } }
+.vb .det { padding: 16px 20px; border-right: 1px solid var(--line); }
+.vb .det h2 { font-size: 17px; margin: 6px 0 10px; font-weight: 600; }
+.vb .det p { color: #c9c9cf; margin: 0 0 10px; }
+.vb pre { background: #0e0e10; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #c9c9cf; overflow: auto; }
+.vb .log { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; font-size: 12px; color: var(--mut); }
+.vb .log .c { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--ink); }
+.vb .props { padding: 14px 16px; display: grid; gap: 2px; align-content: start; font-size: 12px; }
+.vb .props div { display: grid; grid-template-columns: 90px 1fr; padding: 5px 6px; border-radius: 5px; }
+.vb .props div:hover { background: #24242a; }
+.vb .props span:first-child { color: var(--faint); }
+.vb .hint { margin-top: 10px; color: var(--faint); font-size: 11px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ============ C. Paper (document-first lane) ============ */
+.vc .app { --desk: #f5f3ee; --page: #ffffff; --ink: #1f1e1b; --mut: #6f6b63; --faint: #746f66; --line: #e8e4dc; --acc: #b4441b;
+  background: var(--desk); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; grid-template-columns: 220px minmax(0, 1fr); }
+.vc nav { padding: 22px 16px; display: flex; flex-direction: column; gap: 2px; color: var(--mut); font-size: 14px; }
+.vc .ws { font: 600 18px/1 ui-serif, Georgia, "Times New Roman", serif; color: var(--ink); padding: 0 8px 18px; }
+.vc nav a { padding: 6px 8px; border-radius: 6px; }
+.vc nav a.on { color: var(--ink); font-weight: 600; background: #ebe7df; }
+.vc main { padding: 22px 22px 22px 0; }
+.vc .sheet { background: var(--page); border-radius: 12px; box-shadow: 0 0 0 1px var(--line); padding: 32px 40px; }
+@media (max-width: 720px) { .vc main { padding: 12px; } .vc .sheet { padding: 20px; } }
+.vc h1 { font: 600 26px/1.2 ui-serif, Georgia, serif; margin: 0 0 4px; letter-spacing: -.01em; }
+.vc .sub { color: var(--mut); margin-bottom: 20px; font-size: 14px; }
+.vc .list { display: grid; }
+.vc .item { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.vc .item .t { font-weight: 600; }
+.vc .item .m { grid-column: 1; color: var(--mut); font-size: 13px; display: flex; gap: 10px; flex-wrap: wrap; }
+.vc .item .r { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--faint); font-size: 13px; }
+.vc .tag { font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: 999px; }
+.vc .t1 { color: #8f2414; background: #fbe6df; } .vc .t2 { color: #7a5200; background: #fbefd4; } .vc .t3 { color: #4f4b44; background: #efece6; }
+.vc .doc { max-width: 720px; margin: 0 auto; }
+.vc .kicker { font-size: 13px; color: var(--acc); font-weight: 600; letter-spacing: .02em; }
+.vc .doc h2 { font: 600 30px/1.2 ui-serif, Georgia, serif; margin: 6px 0 18px; letter-spacing: -.015em; }
+.vc dl { display: grid; grid-template-columns: 110px 1fr 110px 1fr; gap: 8px 16px; font-size: 14px; margin: 0 0 24px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+@media (max-width: 720px) { .vc dl { grid-template-columns: 100px 1fr; } }
+.vc dt { color: var(--faint); } .vc dd { margin: 0; }
+.vc .doc p { margin: 0 0 14px; }
+.vc pre { background: #f7f5f0; border-radius: 8px; padding: 12px 14px; font-size: 13px; overflow: auto; }
+.vc .thread { margin-top: 28px; display: grid; gap: 16px; }
+.vc .thread h3 { font: 600 18px ui-serif, Georgia, serif; margin: 0; }
+.vc .msg .who { font-weight: 600; font-size: 14px; } .vc .msg .who span { color: var(--faint); font-weight: 400; }
+.vc .msg p { margin: 2px 0 0; }
+.vc .sys { font-size: 13px; color: var(--faint); }
+</style>
+</head>
+<body>
+<input class="pk" type="radio" name="v" id="pick-a" checked><input class="pk" type="radio" name="v" id="pick-b"><input class="pk" type="radio" name="v" id="pick-c">
+<div class="picker" role="group" aria-label="Design direction">
+  <strong>RSI directions</strong>
+  <label for="pick-a">A · Warm quiet</label>
+  <label for="pick-b">B · Graphite</label>
+  <label for="pick-c">C · Paper</label>
+</div>
+
+<!-- ================= A ================= -->
+<section class="variant va">
+  <p class="note"><b>A. Warm quiet.</b> Linear's 2026 direction: warm greys instead of blue, a sidebar dimmed into the background, rows without lines (structure shows on hover), and the most-edited fields as pills under the title (Plane 2026). Activity uses tabs. Dense but soft.</p>
+  <p class="cap">Tickets list</p>
+  <div class="frame"><div class="app">
+    <nav><div class="ws"><i></i>RSI</div>
+      <a class="on">My work <small>3</small></a><a>Tickets</a><a>Review <small>5</small></a><a>Learning</a>
+      <div class="sec">Areas</div><a>billing <small>2</small></a><a>frontend <small>1</small></a><a>infra <small>1</small></a></nav>
+    <main>
+      <div class="bar"><h1>Tickets</h1><span class="seg"><span class="on">List</span><span>Board</span></span><span class="filt">+ Filter</span></div>
+      <div class="grp"><span class="st prog"></span>In progress <em>1</em></div>
+      <div class="row"><span class="st prog"></span><span class="id">RSI-1</span><span class="trunc">Checkout returns 500 for every card payment</span><span class="lab">billing</span><span class="pr p1"><b></b><b></b><b></b></span><span class="av">SS</span><span class="when">5m</span></div>
+      <div class="grp"><span class="st"></span>Open <em>3</em></div>
+      <div class="row"><span class="st"></span><span class="id">RSI-4</span><span class="trunc">Invoice PDF shows the wrong tax rate for EU customers</span><span class="lab">billing</span><span class="pr p2"><b></b><b></b><b></b></span><span class="av">SS</span><span class="when">1h</span></div>
+      <div class="row"><span class="st"></span><span class="id">RSI-3</span><span class="trunc">Staging deploys time out after the runner upgrade</span><span class="lab">infra</span><span class="pr p2"><b></b><b></b><b></b></span><span class="av">SS</span><span class="when">2h</span></div>
+      <div class="row"><span class="st"></span><span class="id">RSI-2</span><span class="trunc">Footer link colour is slightly off on the pricing page</span><span class="lab">frontend</span><span class="pr"><b></b><b></b><b></b></span><span class="av">–</span><span class="when">1d</span></div>
+    </main>
+  </div></div>
+  <p class="cap">Ticket</p>
+  <div class="frame"><div class="app">
+    <nav><div class="ws"><i></i>RSI</div><a>My work</a><a class="on">Tickets</a><a>Review</a><a>Learning</a></nav>
+    <div class="detail">
+      <article class="doc">
+        <div class="crumb">billing › RSI-1</div>
+        <h2>Checkout returns 500 for every card payment</h2>
+        <div class="pills"><span class="pill"><span class="st prog"></span>In progress</span><span class="pill"><span class="pr p1"><b></b><b></b><b></b></span>Urgent</span><span class="pill"><span class="av">SS</span>Shashwat</span><span class="pill">billing</span><span class="pill">Blocked by RSI-3</span></div>
+        <p>Since the 14:02 deploy, every card payment fails with a 500.</p>
+        <pre>POST /api/checkout 500 (payment_intent missing)</pre>
+        <div class="tabs"><span class="on">All</span><span>Comments</span><span>History</span></div>
+        <div class="ev"><b>Shashwat</b> moved to In progress · 5m</div>
+        <div class="cm"><span class="av">SS</span><div class="body"><b>Shashwat</b> <span style="color:#75716a">5m</span><br>Rolled back the payment service; errors dropped to zero.</div></div>
+      </article>
+      <aside><div><h4>Details</h4><div class="kv"><span>Reporter</span><span>Shashwat</span><span>Created</span><span>14:05</span><span>Updated</span><span>5m ago</span></div></div>
+        <div><h4>Links</h4><div class="kv"><span>Blocked by</span><span>RSI-3</span><span>Relates</span><span>RSI-4</span></div></div></aside>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="variant vb">
+  <p class="note"><b>B. Graphite.</b> Dark by default, for people who live in the tool: a near-black sidebar tree, a toolbar with views and filter chips (Huly), compact 32 px rows, monospaced ids, a selected row and keyboard hints. List and ticket open side by side, so triage never leaves the list.</p>
+  <p class="cap">Tickets list with the ticket open beside it</p>
+  <div class="frame"><div class="app">
+    <nav><div class="ws"><i></i>RSI</div>
+      <a class="on">My work <kbd>G M</kbd></a><a>Tickets <kbd>G T</kbd></a><a>Review <kbd>G R</kbd></a><a>Learning</a>
+      <div class="sec">Areas</div><div class="tree"><a>billing</a><a>frontend</a><a>infra</a></div></nav>
+    <main>
+      <div class="bar"><h1>Tickets</h1><span class="tab on">Active</span><span class="tab">Backlog</span><span class="tab">Done</span><span class="sp"></span><span class="chip">Area <b>billing</b> ×</span><span class="chip">+ Filter</span><kbd>/</kbd></div>
+      <div class="split">
+        <div>
+          <table><thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Pri</th><th>Owner</th></tr></thead><tbody>
+            <tr class="sel"><td class="id">RSI-1</td><td class="t">Checkout returns 500 for every card payment</td><td><span class="s prog">Doing</span></td><td><span class="p p1">P1</span></td><td><span class="av">SS</span></td></tr>
+            <tr><td class="id">RSI-4</td><td class="t">Invoice PDF shows the wrong tax rate for EU customers</td><td><span class="s">Open</span></td><td><span class="p p2">P2</span></td><td><span class="av">SS</span></td></tr>
+            <tr><td class="id">RSI-3</td><td class="t">Staging deploys time out after the runner upgrade</td><td><span class="s block">Blocked</span></td><td><span class="p p2">P2</span></td><td><span class="av">SS</span></td></tr>
+            <tr><td class="id">RSI-2</td><td class="t">Footer link colour is slightly off on the pricing page</td><td><span class="s">Open</span></td><td><span class="p p3">P3</span></td><td><span class="av">–</span></td></tr>
+          </tbody></table>
+          <div class="foot"><span>4 tickets</span><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>Enter</kbd> open</span></div>
+          <div class="det">
+            <span class="id">RSI-1</span>
+            <h2>Checkout returns 500 for every card payment</h2>
+            <p>Since the 14:02 deploy, every card payment fails with a 500.</p>
+            <pre>POST /api/checkout 500 (payment_intent missing)</pre>
+            <div class="log"><span>Shashwat moved Open → Doing · 5m</span><div class="c">Rolled back the payment service; errors dropped to zero.</div></div>
+          </div>
+        </div>
+        <div class="props">
+          <div><span>Status</span><span>Doing</span></div><div><span>Priority</span><span>P1 Urgent</span></div><div><span>Area</span><span>billing</span></div>
+          <div><span>Owner</span><span>Shashwat</span></div><div><span>Blocked by</span><span>RSI-3</span></div><div><span>Relates</span><span>RSI-4</span></div>
+          <div class="hint"><kbd>S</kbd> status <kbd>P</kbd> priority <kbd>A</kbd> assign</div>
+        </div>
+      </div>
+    </main>
+  </div></div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="variant vc">
+  <p class="note"><b>C. Paper.</b> Document-first and calm, for teams that write good tickets: a white page on a warm desk, serif titles, a reading-width ticket, properties as a short definition list, and comments as a conversation. Less dense, more readable, the least "tool-like".</p>
+  <p class="cap">Tickets list</p>
+  <div class="frame"><div class="app">
+    <nav><div class="ws">RSI</div><a class="on">My work</a><a>Tickets</a><a>Review</a><a>Learning</a></nav>
+    <main><div class="sheet">
+      <h1>My work</h1><div class="sub">3 tickets need you. The newest first.</div>
+      <div class="list">
+        <div class="item"><span class="t">Checkout returns 500 for every card payment</span><span class="r">5 min ago</span><span class="m"><span class="tag t1">Urgent</span>RSI-1 · billing · in progress</span></div>
+        <div class="item"><span class="t">Invoice PDF shows the wrong tax rate for EU customers</span><span class="r">1 h ago</span><span class="m"><span class="tag t2">High</span>RSI-4 · billing · open</span></div>
+        <div class="item"><span class="t">Staging deploys time out after the runner upgrade</span><span class="r">2 h ago</span><span class="m"><span class="tag t2">High</span>RSI-3 · infra · blocked</span></div>
+      </div>
+    </div></main>
+  </div></div>
+  <p class="cap">Ticket</p>
+  <div class="frame"><div class="app">
+    <nav><div class="ws">RSI</div><a>My work</a><a class="on">Tickets</a><a>Review</a><a>Learning</a></nav>
+    <main><div class="sheet"><div class="doc">
+      <div class="kicker">RSI-1 · billing</div>
+      <h2>Checkout returns 500 for every card payment</h2>
+      <dl><dt>Status</dt><dd>In progress</dd><dt>Priority</dt><dd><span class="tag t1">Urgent</span></dd><dt>Assignee</dt><dd>Shashwat</dd><dt>Blocked by</dt><dd>RSI-3</dd></dl>
+      <p>Since the 14:02 deploy, every card payment fails with a 500.</p>
+      <pre>POST /api/checkout 500 (payment_intent missing)</pre>
+      <div class="thread"><h3>Conversation</h3>
+        <div class="sys">Shashwat moved this to In progress · 5 min ago</div>
+        <div class="msg"><div class="who">Shashwat <span>· 5 min ago</span></div><p>Rolled back the payment service; errors dropped to zero. Root cause looks like the new payment_intent field.</p></div>
+      </div>
+    </div></div></main>
+  </div></div>
+</section>
+</body>
+</html>

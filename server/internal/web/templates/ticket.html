@@ -1,93 +1,109 @@
-{{define "heading"}}<a class="key" href="/tickets">Tickets</a> <span class="muted">/</span> {{.Data.Ticket.Key}}{{end}}
+{{define "heading"}}<span class="crumb">{{with .Data.Ticket.AreaName}}{{if .Valid}}{{.String}} › {{end}}{{end}}</span>{{.Data.Ticket.Key}}{{end}}
 {{define "content"}}
-{{$d := .Data}}{{$t := $d.Ticket}}{{$csrf := .Session.CSRF}}
+{{$d := .Data}}{{$t := $d.Ticket}}{{$csrf := .Session.CSRF}}{{$f := .Form}}
 {{if $d.Saved}}<p class="notice" role="status">Saved.</p>{{end}}
 <div class="ticket">
-  <article>
-    <span class="key">{{$t.Key}}</span>
+  <article class="doc">
     <h2 class="ticket-title">{{$t.Title}}</h2>
-    {{if $t.Body}}<div class="prose">{{markdown $t.Body}}</div>{{else}}<p class="prose empty-body">No description.</p>{{end}}
+
+    <form class="props" method="post" action="/tickets/{{$t.ID}}" data-autosubmit aria-label="Properties">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="version" value="{{$t.Version}}">
+      <input type="hidden" name="title" value="{{index $f "title"}}">
+      <input type="hidden" name="body" value="{{index $f "body"}}">
+      <label class="prop"><span class="si {{index $f "status"}}" aria-hidden="true"></span><span class="sr-only">Status</span>
+        <select name="status">{{range statuses}}<option value="{{.}}" {{if eq (index $f "status") .}}selected{{end}}>{{statusLabel .}}</option>{{end}}</select></label>
+      <label class="prop">{{template "pri" $t.Priority}}<span class="sr-only">Priority</span>
+        <select name="priority"><option value="">No priority</option>{{range priorities}}<option value="{{.}}" {{if eq (index $f "priority") .}}selected{{end}}>{{priorityLabel .}}</option>{{end}}</select></label>
+      <label class="prop"><span class="av" aria-hidden="true">{{if $t.AssigneeName.Valid}}{{initials $t.AssigneeName.String}}{{else}}–{{end}}</span><span class="sr-only">Assignee</span>
+        <select name="assignee"><option value="">Unassigned</option>{{range $d.Choices.Users}}<option value="{{.ID}}" {{if eq (index $f "assignee") (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label class="prop"><span class="sr-only">Area</span>
+        <select name="area"><option value="">No area</option>{{range $d.Choices.Areas}}<option value="{{.ID}}" {{if eq (index $f "area") (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <button class="primary save" type="submit">Save</button>
+    </form>
+
+    {{if $t.Body}}<div class="prose">{{markdown $t.Body}}</div>{{else}}<p class="prose none">No description.</p>{{end}}
 
     <details class="edit" {{if or .Error $d.Conflict}}open{{end}}>
       <summary>Edit title and description</summary>
       <form class="stack" method="post" action="/tickets/{{$t.ID}}">
         <input type="hidden" name="csrf" value="{{$csrf}}">
         <input type="hidden" name="version" value="{{$t.Version}}">
-        <input type="hidden" name="status" value="{{index .Form "status"}}">
-        <input type="hidden" name="priority" value="{{index .Form "priority"}}">
-        <input type="hidden" name="area" value="{{index .Form "area"}}">
-        <input type="hidden" name="assignee" value="{{index .Form "assignee"}}">
-        <label>Title <input name="title" value="{{index .Form "title"}}" maxlength="200" required></label>
-        <label>Description <span class="hint">Markdown</span><textarea name="body" rows="10">{{index .Form "body"}}</textarea></label>
+        <input type="hidden" name="status" value="{{index $f "status"}}">
+        <input type="hidden" name="priority" value="{{index $f "priority"}}">
+        <input type="hidden" name="area" value="{{index $f "area"}}">
+        <input type="hidden" name="assignee" value="{{index $f "assignee"}}">
+        <label>Title <input name="title" value="{{index $f "title"}}" maxlength="200" required></label>
+        <label>Description <span class="hint">Markdown</span><textarea name="body" rows="10">{{index $f "body"}}</textarea></label>
         <div class="row"><button class="primary" type="submit">Save</button></div>
       </form>
     </details>
 
-    <h3 class="section-title">Activity</h3>
+    <nav class="tabs" aria-label="Activity">
+      <a href="/tickets/{{$t.ID}}" {{if eq $d.Tab "all"}}aria-current="true"{{end}}>All</a>
+      <a href="/tickets/{{$t.ID}}?tab=comments" {{if eq $d.Tab "comments"}}aria-current="true"{{end}}>Comments {{with $d.Comments}}<span class="faint">{{.}}</span>{{end}}</a>
+      <a href="/tickets/{{$t.ID}}?tab=history" {{if eq $d.Tab "history"}}aria-current="true"{{end}}>History</a>
+    </nav>
     <ol class="timeline">
       {{range $d.Timeline}}
         {{if .Comment}}
-        <li class="comment">
-          <span class="avatar" aria-hidden="true">{{if .IsAgent}}AI{{else}}{{initials .ActorName}}{{end}}</span>
+        <li class="cm">
+          <span class="av" aria-hidden="true">{{if .IsAgent}}AI{{else}}{{initials .ActorName}}{{end}}</span>
           <div class="bubble">
-            <p class="meta"><strong>{{.ActorName}}</strong> {{if .IsAgent}}<span class="agent-tag">agent</span> {{end}}<time datetime="{{.At}}" title="{{fulltime .At}}">{{ago .At}}</time></p>
+            <p class="meta"><b>{{.ActorName}}</b> {{if .IsAgent}}<span class="agent-tag">agent</span> {{end}}<time datetime="{{.At}}" title="{{fulltime .At}}">{{ago .At}}</time></p>
             <div class="prose">{{markdown .Comment}}</div>
           </div>
         </li>
         {{else}}
-        <li class="event"><span><strong>{{.ActorName}}</strong> {{template "eventtext" .}}</span>
-          <time class="muted" datetime="{{.At}}" title="{{fulltime .At}}">{{ago .At}}</time></li>
+        <li class="ev"><b>{{.ActorName}}</b> {{template "eventtext" .}} <span>·</span> <time datetime="{{.At}}" title="{{fulltime .At}}">{{ago .At}}</time></li>
         {{end}}
+      {{else}}
+        <li class="ev">{{if eq $d.Tab "comments"}}No comments yet.{{else}}Nothing here yet.{{end}}</li>
       {{end}}
     </ol>
 
     <form id="comment-form" class="stack" method="post" action="/tickets/{{$t.ID}}/comments">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <label>Comment <textarea name="comment" rows="4" placeholder="Add context, a finding or a decision. Markdown works." required></textarea></label>
+      <label class="sr-only" for="comment">Comment</label>
+      <textarea id="comment" name="comment" rows="3" placeholder="Leave a comment. Markdown works." required></textarea>
       <div class="row"><button class="primary" type="submit">Comment</button></div>
     </form>
   </article>
 
-  <aside>
-    <form class="panel" method="post" action="/tickets/{{$t.ID}}" aria-label="Properties">
-      <h2>Properties</h2>
-      <input type="hidden" name="csrf" value="{{$csrf}}">
-      <input type="hidden" name="version" value="{{$t.Version}}">
-      <input type="hidden" name="title" value="{{index .Form "title"}}">
-      <input type="hidden" name="body" value="{{index .Form "body"}}">
-      {{template "fieldselects" (fieldset $d.Choices .Form true)}}
-      <button class="primary" type="submit">Save properties</button>
-      <p class="meta-line">Reported by {{$t.ReporterName}}, <time datetime="{{$t.CreatedAt}}" title="{{fulltime $t.CreatedAt}}">{{ago $t.CreatedAt}}</time></p>
-    </form>
-
-    <section class="panel" id="links" aria-labelledby="links-h">
+  <aside class="rail">
+    <section aria-labelledby="det-h">
+      <h2 id="det-h">Details</h2>
+      <dl class="kv">
+        <dt>Reporter</dt><dd>{{$t.ReporterName}}</dd>
+        <dt>Created</dt><dd><time datetime="{{$t.CreatedAt}}" title="{{fulltime $t.CreatedAt}}">{{ago $t.CreatedAt}}</time></dd>
+        <dt>Updated</dt><dd><time datetime="{{$t.UpdatedAt}}" title="{{fulltime $t.UpdatedAt}}">{{ago $t.UpdatedAt}}</time></dd>
+      </dl>
+    </section>
+    <section id="links" aria-labelledby="links-h">
       <h2 id="links-h">Links</h2>
       {{if $d.Links}}
       <ul class="links">
         {{range $d.Links}}
         <li>
-          <span class="kind">{{.Label}}</span>
-          <div class="link-row">
-            <a class="t" href="/tickets/{{.OtherID}}" title="{{.OtherTitle}}"><span class="key">{{.OtherKey}}</span> {{.OtherTitle}}</a>
-            <form method="post" action="/tickets/{{$t.ID}}/links/delete">
-              <input type="hidden" name="csrf" value="{{$csrf}}">
-              <input type="hidden" name="kind" value="{{.Kind}}">
-              {{if .Outgoing}}<input type="hidden" name="from" value="{{$t.ID}}"><input type="hidden" name="to" value="{{.OtherID}}">
-              {{else}}<input type="hidden" name="from" value="{{.OtherID}}"><input type="hidden" name="to" value="{{$t.ID}}">{{end}}
-              <button class="quiet" type="submit" aria-label="Remove link to {{.OtherKey}}">Remove</button>
-            </form>
-          </div>
-          <span class="status {{.OtherStatus}} muted">{{statusLabel .OtherStatus}}</span>
+          <a href="/tickets/{{.OtherID}}" title="{{.Label}} {{.OtherKey}}: {{.OtherTitle}}">
+            <span class="si {{.OtherStatus}}" role="img" aria-label="{{statusLabel .OtherStatus}}"></span><span class="lk">{{.Label}}</span><span class="lt">{{.OtherKey}} {{.OtherTitle}}</span></a>
+          <form method="post" action="/tickets/{{$t.ID}}/links/delete">
+            <input type="hidden" name="csrf" value="{{$csrf}}">
+            <input type="hidden" name="kind" value="{{.Kind}}">
+            {{if .Outgoing}}<input type="hidden" name="from" value="{{$t.ID}}"><input type="hidden" name="to" value="{{.OtherID}}">
+            {{else}}<input type="hidden" name="from" value="{{.OtherID}}"><input type="hidden" name="to" value="{{$t.ID}}">{{end}}
+            <button class="ghost" type="submit" aria-label="Remove link to {{.OtherKey}}">×</button>
+          </form>
         </li>
         {{end}}
       </ul>
-      {{else}}<p class="meta-line">No links yet. Link related, blocking, duplicate or parent tickets.</p>{{end}}
+      {{else}}<p class="faint">No links yet.</p>{{end}}
       <form class="link-add" method="post" action="/tickets/{{$t.ID}}/links">
         <input type="hidden" name="csrf" value="{{$csrf}}">
         <label class="sr-only" for="link-kind">Link type</label>
         <select id="link-kind" name="kind">{{range linkChoices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
         <label class="sr-only" for="link-other">Ticket</label>
-        <input id="link-other" name="other" placeholder="RSI-12" required inputmode="text">
+        <input id="link-other" name="other" placeholder="RSI-12" required>
         <button type="submit">Add link</button>
       </form>
     </section>
@@ -96,12 +112,12 @@
 {{end}}
 
 {{define "eventtext"}}{{if eq .Kind "created"}}created this ticket
-{{else if eq .Kind "status_changed"}}moved it from <span class="status {{.Old}}">{{statusLabel .Old}}</span> to <span class="status {{.New}}">{{statusLabel .New}}</span>
-{{else if eq .Kind "linked"}}added a link: {{.New}}
-{{else if eq .Kind "unlinked"}}removed a link: {{.Old}}
+{{else if eq .Kind "status_changed"}}changed status to <span class="si {{.New}}" aria-hidden="true"></span> {{statusLabel .New}}
+{{else if eq .Kind "linked"}}linked: {{.New}}
+{{else if eq .Kind "unlinked"}}removed link: {{.Old}}
 {{else if eq .Field "body"}}edited the description
 {{else if eq .Field "title"}}renamed it from “{{.Old}}”
-{{else if eq .Field "priority"}}set priority {{if .New}}<span class="chip {{.New}}">{{.New}}</span>{{else}}to none{{end}}
+{{else if eq .Field "priority"}}set priority to {{if .New}}{{priorityLabel .New}}{{else}}none{{end}}
 {{else if eq .Field "area"}}changed the area
 {{else if eq .Field "assignee"}}changed the assignee
 {{else}}changed {{.Field}}{{end}}{{end}}

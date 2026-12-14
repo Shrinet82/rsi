@@ -1,7 +1,7 @@
 {{define "heading"}}Areas{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$csrf := .Session.CSRF}}{{$form := .Form}}
-<p class="muted">Areas route tickets. The agent suggests one per ticket; each area's default assignee gets its new tickets.</p>
+<p class="lede">Areas route tickets. The agent suggests one per ticket; each area's default assignee gets its new tickets.</p>
 
 <h3 class="section-title">Add an area</h3>
 <form class="area-form" method="post" action="/admin/areas">

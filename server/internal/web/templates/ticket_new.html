@@ -1,14 +1,12 @@
 {{define "heading"}}New ticket{{end}}
 {{define "content"}}
 {{$f := .Form}}
-<form class="stack ticket-form" method="post" action="/tickets">
+<form class="stack compose" method="post" action="/tickets">
   <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
-  <label>Title <input name="title" value="{{index $f "title"}}" maxlength="200" required autofocus placeholder="What is wrong, or what is needed?"></label>
-  <label>Description <span class="hint">Markdown works: lists, `code`, links. Steps to reproduce help the most.</span>
+  <label>Title <input class="title-input" name="title" value="{{index $f "title"}}" maxlength="200" required autofocus placeholder="What is wrong, or what is needed?"></label>
+  <label>Description <span class="hint">Markdown works. Steps to reproduce help the most.</span>
     <textarea name="body" rows="10">{{index $f "body"}}</textarea></label>
-  <div class="ticket-fields">
-    {{template "fieldselects" (fieldset .Data $f false)}}
-  </div>
+  <div class="compose-fields">{{template "fieldselects" (fieldset .Data $f false)}}</div>
   <div class="row"><button class="primary" type="submit">Create ticket</button><a class="btn" href="/tickets">Cancel</a></div>
 </form>
 {{end}}

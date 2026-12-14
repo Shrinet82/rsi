@@ -522,3 +522,11 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
   - `PROJECT_STATE.md`
 - **Design files (new, at the user's request to use the design skills):** `.tastemaker/style-lock.md`, `.tastemaker/decisions.log`.
 - **Deviations from Draft 3:** pages use plain HTML forms and full page loads; htmx and its 30-second refresh wait until a page needs partial updates. "Possibly related" stays deferred to v1.1.
+
+**Milestone 3 redesign (the user rejected the first look, 2026-12-14):**
+- Research in `.tastemaker/reference-board.md` (Linear 2026 refresh, Plane 2026 ticket page, Huly).
+- Three directions in `design/variants/index.html`. The user picked A, "Warm quiet".
+- **Files:**
+  - **New:** `server/internal/web/static/app.js` (a few lines of progressive enhancement, self-hosted, CSP `script-src 'self'`), `design/variants/index.html`, `.tastemaker/reference-board.md`.
+  - **Rewritten:** `app.css`, the page templates and `.tastemaker/style-lock.md`.
+  - **Modified:** `server.go` (sidebar data, `jsVersion`, `priorityLabel`) and `ticket_handlers.go` (activity tabs).

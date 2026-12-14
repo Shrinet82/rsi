@@ -36,15 +36,17 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 
 type ctxKey struct{}
 
-// cssVersion changes whenever app.css changes, so browsers never keep a stale stylesheet after an upgrade.
-var cssVersion = func() string {
-	b, err := staticFiles.ReadFile("static/app.css")
+// Static file versions change whenever the file changes, so browsers never keep a stale copy after an upgrade.
+var cssVersion, jsVersion = staticVersion("static/app.css"), staticVersion("static/app.js")
+
+func staticVersion(name string) string {
+	b, err := staticFiles.ReadFile(name)
 	if err != nil {
 		return "0"
 	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:6])
-}()
+}
 
 // Server holds what the handlers need.
 type Server struct {
@@ -224,11 +226,29 @@ type page struct {
 	Notice  string
 	Form    map[string]string
 	Data    any
+	Side    sideData // sidebar counts, filled in by render for signed-in pages
+}
+
+// sideData is what the sidebar shows on every signed-in page.
+type sideData struct {
+	Areas  []tickets.Area
+	MyOpen int
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	if sess, ok := sessionOf(r); ok {
 		p.Session = &sess
+		areas, err := s.tickets.Areas(r.Context(), false)
+		if err != nil {
+			s.fail(w, "sidebar areas", err)
+			return
+		}
+		_, mine, err := s.tickets.List(r.Context(), tickets.Filter{Assignee: "me", Me: sess.UserID, Limit: 1})
+		if err != nil {
+			s.fail(w, "sidebar count", err)
+			return
+		}
+		p.Side = sideData{Areas: areas, MyOpen: mine}
 	}
 	var buf strings.Builder
 	if err := s.pages[name].ExecuteTemplate(&buf, "layout", p); err != nil {
@@ -252,8 +272,12 @@ func (s *Server) fail(w http.ResponseWriter, what string, err error) {
 
 func (s *Server) funcs() template.FuncMap {
 	return template.FuncMap{
-		"markdown":    markdown,
-		"cssVersion":  func() string { return cssVersion },
+		"markdown":   markdown,
+		"cssVersion": func() string { return cssVersion },
+		"jsVersion":  func() string { return jsVersion },
+		"priorityLabel": func(p string) string {
+			return map[string]string{"P1": "Urgent", "P2": "High", "P3": "Low"}[p]
+		},
 		"statusLabel": tickets.StatusLabel,
 		"statuses":    func() []string { return tickets.Statuses },
 		"priorities":  func() []string { return tickets.Priorities },

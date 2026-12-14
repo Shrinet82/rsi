@@ -160,3 +160,30 @@ func TestMyWorkShowsAssignedAndUnownedTickets(t *testing.T) {
 		t.Fatalf("Ben's work: %s", home)
 	}
 }
+
+func TestActivityTabsSidebarAreasAndTheScript(t *testing.T) {
+	e := newEnv(t, "http://rsi.test:8080")
+	a := e.admin(t)
+	e.post(a, "/admin/areas", url.Values{"name": {"billing"}})
+	e.post(a, "/tickets", url.Values{"title": {"Refund failed"}, "area": {"1"}})
+	e.post(a, "/tickets/1/comments", url.Values{"comment": {"Looking into it"}})
+	all := e.get(a, "/tickets/1").Body.String()
+	comments := e.get(a, "/tickets/1?tab=comments").Body.String()
+	history := e.get(a, "/tickets/1?tab=history").Body.String()
+	if !strings.Contains(all, "Looking into it") || !strings.Contains(all, "created this ticket") {
+		t.Fatal("All shows comments and events")
+	}
+	if !strings.Contains(comments, "Looking into it") || strings.Contains(comments, "created this ticket") {
+		t.Fatal("Comments shows only comments")
+	}
+	if strings.Contains(history, "Looking into it") || !strings.Contains(history, "created this ticket") {
+		t.Fatal("History shows only events")
+	}
+	if !strings.Contains(all, `href="/tickets?area=1"`) || !strings.Contains(all, `data-autosubmit`) {
+		t.Fatal("the sidebar lists areas and the property pills save on change")
+	}
+	js := e.do("GET", "/static/app.js", "", nil, false)
+	if js.Code != http.StatusOK || !strings.Contains(js.Body.String(), "requestSubmit") || !strings.Contains(all, `src="/static/app.js?v=`) {
+		t.Fatalf("app.js: %d", js.Code)
+	}
+}

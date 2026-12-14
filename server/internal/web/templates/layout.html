@@ -6,23 +6,27 @@
   {{with .Session}}<meta name="csrf" content="{{.CSRF}}">{{end}}
   <title>{{.Title}} · RSI</title>
   <link rel="stylesheet" href="/static/app.css?v={{cssVersion}}">
+  <script src="/static/app.js?v={{jsVersion}}" defer></script>
 </head>
 <body>
 {{if .Session}}
 <div class="shell">
-  <aside class="side">
+  <aside class="side" aria-label="Sidebar">
     <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>RSI</a>
-    <nav class="nav" aria-label="Main">
-      <a href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}>My work</a>
-      <a href="/tickets" {{if eq .Nav "tickets"}}aria-current="page"{{end}}>Tickets</a>
-      <a href="/tickets/new" {{if eq .Nav "new"}}aria-current="page"{{end}}>New ticket</a>
-      {{if eq .Session.Role "admin"}}
-      <span class="nav-label">Admin</span>
-      <a href="/admin/areas" {{if eq .Nav "areas"}}aria-current="page"{{end}}>Areas</a>
-      {{end}}
+    <nav aria-label="Main">
+      <a class="navlink" href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}>My work {{with .Side.MyOpen}}<span class="count">{{.}}</span>{{end}}</a>
+      <a class="navlink" href="/tickets" {{if eq .Nav "tickets"}}aria-current="page"{{end}}>Tickets</a>
+      <a class="navlink" href="/tickets/new" {{if eq .Nav "new"}}aria-current="page"{{end}}>New ticket</a>
+      {{if eq .Session.Role "admin"}}<a class="navlink" href="/admin/areas" {{if eq .Nav "areas"}}aria-current="page"{{end}}>Settings</a>{{end}}
     </nav>
+    {{with .Side.Areas}}
+    <div class="navsec" id="areas-h">Areas</div>
+    <nav aria-labelledby="areas-h">
+      {{range .}}<a class="navlink area-link" href="/tickets?area={{.ID}}">{{.Name}} {{with .OpenTickets}}<span class="count">{{.}}</span>{{end}}</a>{{end}}
+    </nav>
+    {{end}}
     <form class="who" method="post" action="/logout">
-      <span class="avatar" aria-hidden="true">{{initials .Session.Name}}</span>
+      <span class="av" aria-hidden="true">{{initials .Session.Name}}</span>
       <span class="name" title="{{.Session.Email}}">{{.Session.Name}}</span>
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <button class="link" type="submit">Sign out</button>
@@ -57,24 +61,22 @@
 
 {{define "heading"}}{{.Title}}{{end}}
 
-{{define "ticketrow"}}
-<tr>
-  <td class="num"><a class="key" href="/tickets/{{.ID}}">{{.Key}}</a></td>
-  <td class="title"><a href="/tickets/{{.ID}}" title="{{.Title}}">{{.Title}}</a></td>
-  <td class="num mid"><span class="status {{.Status}}">{{statusLabel .Status}}</span></td>
-  <td class="num">{{if .Priority.Valid}}<span class="chip {{.Priority.String}}">{{.Priority.String}}</span>{{else}}<span class="chip none">None</span>{{end}}</td>
-  <td class="num wide">{{if .AreaName.Valid}}{{.AreaName.String}}{{else}}<span class="muted">No area</span>{{end}}</td>
-  <td class="num wide">{{if .AssigneeName.Valid}}<span class="person"><span class="avatar" aria-hidden="true">{{initials .AssigneeName.String}}</span>{{.AssigneeName.String}}</span>{{else}}<span class="muted">Unassigned</span>{{end}}</td>
-  <td class="num muted mid"><time datetime="{{.UpdatedAt}}" title="{{fulltime .UpdatedAt}}">{{ago .UpdatedAt}}</time></td>
-</tr>
-{{end}}
+{{define "pri"}}<span class="pri {{if .Valid}}{{.String}}{{end}}" aria-hidden="true"><i></i><i></i><i></i></span>{{end}}
 
-{{define "tickettable"}}
-<table class="table">
-  <thead><tr><th scope="col">ID</th><th scope="col">Title</th><th scope="col" class="mid">Status</th><th scope="col">Priority</th>
-    <th scope="col" class="wide">Area</th><th scope="col" class="wide">Assignee</th><th scope="col" class="mid">Updated</th></tr></thead>
-  <tbody>{{range .}}{{template "ticketrow" .}}{{end}}</tbody>
-</table>
+{{define "ticketrows"}}
+<ul class="rows">
+  {{range .}}
+  <li><a class="r" href="/tickets/{{.ID}}">
+    <span class="si {{.Status}}" role="img" aria-label="{{statusLabel .Status}}"></span>
+    <span class="id">{{.Key}}</span>
+    <span class="t">{{.Title}}</span>
+    {{if .AreaName.Valid}}<span class="tag">{{.AreaName.String}}</span>{{else}}<span></span>{{end}}
+    <span title="Priority {{if .Priority.Valid}}{{.Priority.String}}{{else}}none{{end}}">{{template "pri" .Priority}}<span class="sr-only">Priority {{if .Priority.Valid}}{{.Priority.String}}{{else}}none{{end}}</span></span>
+    {{if .AssigneeName.Valid}}<span class="av" title="{{.AssigneeName.String}}">{{initials .AssigneeName.String}}</span>{{else}}<span class="av" title="Unassigned">–</span>{{end}}
+    <time class="when" datetime="{{.UpdatedAt}}" title="Updated {{fulltime .UpdatedAt}}">{{ago .UpdatedAt}}</time>
+  </a></li>
+  {{end}}
+</ul>
 {{end}}
 
 {{define "fieldselects"}}{{$f := .Form}}
@@ -82,15 +84,15 @@
   <select name="status">{{range statuses}}<option value="{{.}}" {{if eq (index $f "status") .}}selected{{end}}>{{statusLabel .}}</option>{{end}}</select></label>{{end}}
 <label>Priority
   <select name="priority">
-    <option value="">None</option>
-    {{range priorities}}<option value="{{.}}" {{if eq (index $f "priority") .}}selected{{end}}>{{.}}</option>{{end}}
+    <option value="">No priority</option>
+    {{range priorities}}<option value="{{.}}" {{if eq (index $f "priority") .}}selected{{end}}>{{priorityLabel .}}</option>{{end}}
   </select></label>
 <label>Area
   <select name="area">
     <option value="">No area</option>
     {{range .Choices.Areas}}<option value="{{.ID}}" {{if eq (index $f "area") (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
   </select></label>
-<label>Assignee {{if not .WithStatus}}<span class="hint">Leave empty to use the area's default</span>{{end}}
+<label>Assignee {{if not .WithStatus}}<span class="hint">Empty uses the area's default</span>{{end}}
   <select name="assignee">
     <option value="">Unassigned</option>
     {{range .Choices.Users}}<option value="{{.ID}}" {{if eq (index $f "assignee") (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}

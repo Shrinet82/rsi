@@ -169,6 +169,8 @@ func (s *Server) ticketCreate(w http.ResponseWriter, r *http.Request) {
 
 type ticketData struct {
 	Ticket   tickets.Ticket
+	Tab      string // all, comments or history
+	Comments int
 	Timeline []tickets.Entry
 	Links    []tickets.Link
 	Choices  choices
@@ -212,7 +214,20 @@ func (s *Server) showTicket(w http.ResponseWriter, r *http.Request, id int64, st
 		return
 	}
 	d, _ := p.Data.(ticketData)
-	d.Ticket, d.Timeline, d.Links, d.Choices = t, tl, links, ch
+	d.Tab = r.URL.Query().Get("tab")
+	if d.Tab != "comments" && d.Tab != "history" {
+		d.Tab = "all"
+	}
+	var shown []tickets.Entry
+	for _, e := range tl {
+		if e.Comment != "" {
+			d.Comments++
+		}
+		if d.Tab == "all" || (d.Tab == "comments") == (e.Comment != "") {
+			shown = append(shown, e)
+		}
+	}
+	d.Ticket, d.Timeline, d.Links, d.Choices = t, shown, links, ch
 	d.Saved = r.URL.Query().Get("saved") == "1"
 	p.Title, p.Nav, p.Data = t.Key()+" "+t.Title, "tickets", d
 	if p.Form == nil {

@@ -1,1 +1,3 @@
 2026-12-14 pending-review | surface=web app shell | axis=palette+density | choice=technical mood seed 7, light+dark, dense Linear-like rows, no shadows | reason=user asked for top design skills; tastemaker cold start
+2026-12-14 rejected | surface=web app shell | axis=overall direction | choice=technical mood seed 7 (pale blue canvas, grey sidebar, Linear-like dense rows) | reason=user: "i don't like this design direction at all"
+2026-12-14 kept | surface=web app shell | axis=overall direction | choice=A Warm quiet (Linear 2026 lane: warm greys, dim sidebar, borderless rows, property pills under title, activity tabs) | reason=user picked A from the three-variant picker
