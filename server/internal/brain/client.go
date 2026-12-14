@@ -93,6 +93,7 @@ type ImproveRequest struct {
 	Current       Tau    `json:"current"`
 	Seed          int64  `json:"seed"`
 	Now           string `json:"now,omitempty"`
+	MinFresh      int    `json:"min_fresh,omitempty"`
 }
 
 type ImproveResult struct {

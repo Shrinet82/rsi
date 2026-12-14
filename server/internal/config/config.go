@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -17,6 +18,9 @@ type Config struct {
 	DataDir        string       // RSI_DATA_DIR, default "/data"
 	TrustedProxies []*net.IPNet // RSI_TRUSTED_PROXIES, comma-separated CIDRs, default none
 	LogLevel       slog.Level   // RSI_LOG_LEVEL, default info
+	BrainURL       string       // RSI_BRAIN_URL, default http://rsi-brain:8000
+	BrainToken     string       // RSI_BRAIN_TOKEN; empty disables triage (the pages say so)
+	GateMinFresh   int          // RSI_GATE_MIN_FRESH, default 100: reviews needed before the first improve attempt
 }
 
 // Load reads the settings through getenv (os.Getenv in production) and reports every problem at once.
@@ -57,6 +61,23 @@ func Load(getenv func(string) string) (Config, error) {
 
 	if err := c.LogLevel.UnmarshalText([]byte(orDefault(getenv("RSI_LOG_LEVEL"), "info"))); err != nil {
 		problems = append(problems, "RSI_LOG_LEVEL must be debug, info, warn or error")
+	}
+
+	c.BrainURL = strings.TrimRight(orDefault(getenv("RSI_BRAIN_URL"), "http://rsi-brain:8000"), "/")
+	if u, err := url.Parse(c.BrainURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		problems = append(problems, fmt.Sprintf("RSI_BRAIN_URL %q must be an http(s) URL", c.BrainURL))
+	}
+	c.BrainToken = strings.TrimSpace(getenv("RSI_BRAIN_TOKEN"))
+	if c.BrainToken != "" && len(c.BrainToken) < 32 {
+		problems = append(problems, "RSI_BRAIN_TOKEN must be at least 32 characters (openssl rand -hex 32)")
+	}
+	c.GateMinFresh = 100
+	if v := strings.TrimSpace(getenv("RSI_GATE_MIN_FRESH")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 20 {
+			problems = append(problems, "RSI_GATE_MIN_FRESH must be a whole number of at least 20")
+		}
+		c.GateMinFresh = n
 	}
 
 	if len(problems) > 0 {

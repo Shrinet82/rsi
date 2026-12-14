@@ -50,3 +50,16 @@ func TestConfigDefaultsAndSecureCookies(t *testing.T) {
 		t.Error("http base URL must not set Secure cookies")
 	}
 }
+
+func TestBrainAndGateSettings(t *testing.T) {
+	c, err := Load(env(map[string]string{"RSI_BASE_URL": "http://x.test"}))
+	if err != nil || c.BrainURL != "http://rsi-brain:8000" || c.BrainToken != "" || c.GateMinFresh != 100 {
+		t.Fatalf("defaults %+v %v", c, err)
+	}
+	_, err = Load(env(map[string]string{"RSI_BASE_URL": "http://x.test", "RSI_BRAIN_TOKEN": "short", "RSI_GATE_MIN_FRESH": "5", "RSI_BRAIN_URL": "rsi-brain"}))
+	for _, want := range []string{"RSI_BRAIN_TOKEN", "RSI_GATE_MIN_FRESH", "RSI_BRAIN_URL"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want a %s error, got %v", want, err)
+		}
+	}
+}

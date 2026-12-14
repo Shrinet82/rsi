@@ -105,7 +105,10 @@ def create_app(cfg: Config | None = None, provider: ModelProvider | None = None)
             current, seed = dict(body["current"]), int(body.get("seed", 0))
         except (KeyError, TypeError, ValueError):
             raise BrainError(422, "bad_request", detail="current {tau_area, tau_priority} is required") from None
-        run = partial(gate.run, c.rows, c.area_names, current, seed, body.get("now") or now(),
+        min_fresh = body.get("min_fresh") or 100
+        if not isinstance(min_fresh, int) or min_fresh < 20:
+            raise BrainError(422, "bad_request", detail="min_fresh must be a whole number of at least 20")
+        run = partial(gate.run, c.rows, c.area_names, current, seed, body.get("now") or now(), min_fresh=min_fresh,
                       min_gain_points=cfg.gate_min_gain_points, alpha=cfg.gate_alpha, min_labels=cfg.learner_min_labels)
         result = await asyncio.get_running_loop().run_in_executor(pool["improve"], run)
         return {"contract": CONTRACT, **result}

@@ -541,6 +541,7 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
 - **Modify:**
   - `server/internal/config/{config.go,config_test.go}` (brain URL and token, `RSI_GATE_MIN_FRESH`)
   - `server/cmd/rsi-server/main.go` (start the worker)
+  - `server/internal/brain/client.go` and `src/rsi/brain/api.py` (an optional `min_fresh` in the improve request, so `RSI_GATE_MIN_FRESH` reaches the gate)
   - `server/internal/web/{server.go,ticket_handlers.go}`
   - `server/internal/web/templates/{layout.html,ticket.html}`
   - `server/internal/web/static/app.css`
