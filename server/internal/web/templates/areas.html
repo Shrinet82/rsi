@@ -1,6 +1,7 @@
-{{define "heading"}}Areas{{end}}
+{{define "heading"}}Settings{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$csrf := .Session.CSRF}}{{$form := .Form}}
+{{template "settingstabs" "areas"}}
 <p class="lede">Areas route tickets. The agent suggests one per ticket; each area's default assignee gets its new tickets.</p>
 
 <h3 class="section-title">Add an area</h3>

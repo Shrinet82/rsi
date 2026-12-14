@@ -1,0 +1,57 @@
+{{define "heading"}}Settings{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .Session.CSRF}}{{$f := .Form}}
+{{template "settingstabs" "users"}}
+
+{{with $d.Link}}
+<div class="linkbox">
+  <label for="newlink">Link{{with $d.For}} for {{.}}{{end}}. Copy it now: it is shown only once.</label>
+  <input id="newlink" value="{{.}}" readonly>
+</div>
+{{end}}
+
+<h2 class="section-title">Invite someone</h2>
+<form class="invite-form" method="post" action="/admin/users">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label class="sr-only" for="inv-name">Name</label>
+  <input id="inv-name" name="name" placeholder="Name" maxlength="100" required value="{{index $f "name"}}">
+  <label class="sr-only" for="inv-email">Email</label>
+  <input id="inv-email" type="email" name="email" placeholder="Email" required value="{{index $f "email"}}">
+  <label class="sr-only" for="inv-role">Role</label>
+  <select id="inv-role" name="role"><option value="member">Member</option><option value="admin" {{if eq (index $f "role") "admin"}}selected{{end}}>Admin</option></select>
+  <button class="primary" type="submit">Create invite link</button>
+</form>
+<p class="faint hint-line">RSI does not send email. You get a one-time link to pass on; the person chooses their own password.</p>
+
+<h2 class="section-title">People</h2>
+<ul class="people">
+  {{range $d.Users}}
+  <li class="person-row {{if not .Active}}inactive{{end}}">
+    <span class="av" aria-hidden="true">{{initials .Name}}</span>
+    <span class="who-col"><b>{{.Name}}</b> {{if eq .ID $d.Me}}<span class="faint">(you)</span>{{end}}<br><span class="faint">{{.Email}}</span></span>
+    <span class="faint state-col">{{if not .Active}}Deactivated{{else if not .HasPassword}}Invited, not joined yet{{else if .LastSeen.Valid}}Active {{ago .LastSeen.String}}{{else}}Joined{{end}}</span>
+    <form class="row" method="post" action="/admin/users/{{.ID}}">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="action" value="role">
+      <label class="sr-only" for="role-{{.ID}}">Role for {{.Name}}</label>
+      <select id="role-{{.ID}}" name="role"><option value="member" {{if eq .Role "member"}}selected{{end}}>Member</option><option value="admin" {{if eq .Role "admin"}}selected{{end}}>Admin</option></select>
+      <button type="submit">Save role</button>
+    </form>
+    <details class="dismiss">
+      <summary aria-label="More actions for {{.Name}}">More</summary>
+      <div class="dismiss-menu">
+        {{if .Active}}
+        <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="link">
+          <button class="ghost" type="submit">{{if .HasPassword}}New password link{{else}}New invite link{{end}}</button></form>
+        {{if ne .ID $d.Me}}<form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="deactivate">
+          <button class="ghost" type="submit">Deactivate</button></form>{{end}}
+        {{else}}
+        <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="action" value="activate">
+          <button class="ghost" type="submit">Reactivate</button></form>
+        {{end}}
+      </div>
+    </details>
+  </li>
+  {{end}}
+</ul>
+{{end}}

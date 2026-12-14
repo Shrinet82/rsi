@@ -101,3 +101,11 @@
     {{range .Choices.Users}}<option value="{{.ID}}" {{if eq (index $f "assignee") (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
   </select></label>
 {{end}}
+
+{{define "settingstabs"}}
+<nav class="seg settings-tabs" aria-label="Settings">
+  <a href="/admin/areas" {{if eq . "areas"}}aria-current="true"{{end}}>Areas</a>
+  <a href="/admin/users" {{if eq . "users"}}aria-current="true"{{end}}>People</a>
+  <a href="/admin/jobs" {{if eq . "jobs"}}aria-current="true"{{end}}>Background jobs</a>
+</nav>
+{{end}}

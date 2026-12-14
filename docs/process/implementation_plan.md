@@ -551,3 +551,23 @@ Goal: a browser UI for the `rsi` tool, served locally on a port, with a team cha
   - `PROJECT_STATE.md`
 - **Gate numbers, settled by the elephant (2026-12-14):** as in Draft 3 section 7, with the 100-row minimum configurable as `RSI_GATE_MIN_FRESH`.
 - **Deviation:** the Learning page's blind-row gain needs per-row results from the brain (a contract change), so it is deferred to milestone 5. Blind reviews are still recorded.
+
+**Milestone 5 (invites and release) file allowlist:**
+- **New:**
+  - `server/internal/users/{users.go,users_test.go}` (invite, reset, deactivate, role change, last-admin rule)
+  - `server/internal/web/{users_handlers.go,users_web_test.go}`
+  - `server/internal/web/templates/{users.html,invite.html,jobs.html}`
+  - `deploy/install.sh`
+  - `deploy/docker-compose.release.yml`
+  - `.github/workflows/release.yml`
+  - `docs/INSTALL.md`
+- **Modify:**
+  - `server/internal/store/store.go` (restore)
+  - `server/cmd/rsi-server/main.go` (the `restore` command)
+  - `server/internal/web/{server.go,admin_handlers.go,auth_handlers.go}`
+  - `server/internal/web/templates/{layout.html,areas.html}`
+  - `server/internal/web/static/app.css`
+  - `server/internal/learning/learning.go` (failed jobs list, retry)
+  - `README.md`, `PROJECT_STATE.md`
+- **Deferred to v1.1:** the blind-row gain on the Learning page (it needs per-row results from the brain).
+- **Releasing:** pushing a `v*` tag builds and publishes the images to GHCR. Tagging a release waits for the user's yes.

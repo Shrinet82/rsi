@@ -272,3 +272,26 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .att-status { font-weight: 600; }
 .att-status.promoted { color: var(--ok); }
 .att-reason { color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---- settings: tabs, people, invite links, jobs ------------------------------------------------------------- */
+.settings-tabs { margin: 2px 0 18px; }
+.linkbox { display: grid; gap: 6px; max-width: 860px; margin-bottom: 14px; padding: 12px 14px; border-radius: var(--r-3); background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.linkbox label { color: var(--ink); }
+.linkbox input { font-family: var(--mono); font-size: 12px; }
+.invite-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 120px auto; gap: 8px; max-width: 860px; }
+@media (max-width: 760px) { .invite-form { grid-template-columns: minmax(0, 1fr); } }
+.hint-line { font-size: 12px; margin-top: 6px; }
+.people { list-style: none; margin: 0 -10px; padding: 0; display: grid; gap: 2px; max-width: 880px; }
+.person-row { display: grid; grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-3); }
+.person-row:hover { background: var(--hover); }
+.person-row.inactive { opacity: .6; }
+.person-row select { width: auto; }
+.who-col { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.state-col { font-size: 12px; }
+.person-row .dismiss-menu { left: auto; right: 0; }
+.person-row .dismiss-menu form { display: contents; }
+@media (max-width: 760px) { .person-row { grid-template-columns: 22px minmax(0, 1fr); } .person-row .state-col { grid-column: 2; } .person-row form.row, .person-row details { grid-column: 2; } }
+.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 860px; }
+.jobs li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-3); background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.job-key { font: 12px var(--mono); color: var(--muted); }
+.job-err { color: var(--err); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

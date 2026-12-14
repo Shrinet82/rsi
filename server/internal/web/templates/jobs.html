@@ -1,0 +1,20 @@
+{{define "heading"}}Settings{{end}}
+{{define "content"}}
+{{$csrf := .Session.CSRF}}
+{{template "settingstabs" "jobs"}}
+<p class="lede">Suggestions and improvement attempts run in the background. A job that keeps failing stops after three tries and waits here. Throttling and a restarting brain never count as failures.</p>
+{{if .Data}}
+<ul class="jobs">
+  {{range .Data}}
+  <li>
+    <span class="tag">{{.Lane}}</span>
+    <span class="job-key">{{.Key}}</span>
+    <span class="job-err" title="{{.LastError}}">{{.LastError}}</span>
+    <form method="post" action="/admin/jobs/{{.ID}}/retry"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit">Retry</button></form>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<div class="empty"><strong>No failed jobs</strong><p>Everything in the background is running normally.</p></div>
+{{end}}
+{{end}}

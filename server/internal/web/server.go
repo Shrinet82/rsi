@@ -23,6 +23,7 @@ import (
 	"github.com/Shrinet82/rsi/server/internal/learning"
 	"github.com/Shrinet82/rsi/server/internal/store"
 	"github.com/Shrinet82/rsi/server/internal/tickets"
+	"github.com/Shrinet82/rsi/server/internal/users"
 )
 
 //go:embed templates/*.html
@@ -60,6 +61,7 @@ type Server struct {
 	throttle *auth.Throttle
 	tickets  *tickets.Service
 	learn    *learning.Service
+	users    *users.Service
 	now      func() time.Time
 }
 
@@ -69,13 +71,14 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, learn *learning.S
 }
 
 var pageNames = []string{"home.html", "login.html", "setup.html", "tickets.html", "ticket.html", "ticket_new.html", "areas.html", "message.html",
-	"review.html", "learning.html"}
+	"review.html", "learning.html", "users.html", "invite.html", "jobs.html"}
 
 func newServer(cfg config.Config, st *store.Store, log *slog.Logger, learn *learning.Service, hasher *auth.Hasher, now func() time.Time) (http.Handler, error) {
 	svc := tickets.New(st)
 	svc.Now = now
 	s := &Server{cfg: cfg, store: st, log: log, pages: map[string]*template.Template{}, hasher: hasher, now: now, tickets: svc, learn: learn,
 		sessions: &auth.Sessions{W: st.W, R: st.R, Secure: cfg.SecureCookies(), Now: now}, throttle: auth.NewThrottle(now)}
+	s.users = &users.Service{W: st.W, R: st.R, Hasher: hasher, Sessions: s.sessions, Now: now}
 	funcs := s.funcs()
 	for _, page := range pageNames {
 		t, err := template.New(page).Funcs(funcs).ParseFS(templateFiles, "templates/layout.html", "templates/"+page)
@@ -99,6 +102,8 @@ func newServer(cfg config.Config, st *store.Store, log *slog.Logger, learn *lear
 		r.Get("/setup", s.setupForm)
 		r.With(s.sameOrigin).Post("/login", s.login)
 		r.With(s.sameOrigin).Post("/setup", s.setup)
+		r.Get("/invite", s.inviteForm)
+		r.With(s.sameOrigin).Post("/invite", s.inviteAccept)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireSession, s.requireCSRF)
 			r.Get("/", s.home)
@@ -120,6 +125,11 @@ func newServer(cfg config.Config, st *store.Store, log *slog.Logger, learn *lear
 				r.Post("/admin/areas", s.areaSave)
 				r.Post("/admin/areas/{id}", s.areaSave)
 				r.Post("/learning/improve", s.improveNow)
+				r.Get("/admin/users", s.userList)
+				r.Post("/admin/users", s.userInvite)
+				r.Post("/admin/users/{id}", s.userChange)
+				r.Get("/admin/jobs", s.jobsPage)
+				r.Post("/admin/jobs/{id}/retry", s.jobRetry)
 			})
 		})
 	})

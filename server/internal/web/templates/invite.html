@@ -1,0 +1,15 @@
+{{define "content"}}
+{{with .Data}}
+<h1>{{if eq (index . "kind") "reset"}}Choose a new password{{else}}Welcome, {{index . "name"}}{{end}}</h1>
+<p class="lede">{{if eq (index . "kind") "reset"}}For {{index . "email"}}. Your other sessions end when you save.{{else}}You were invited to RSI as {{index . "email"}}. Choose a password to join.{{end}}</p>
+{{end}}
+{{if index .Form "token"}}
+<form method="post" action="/invite" class="stack">
+  <input type="hidden" name="token" value="{{index .Form "token"}}">
+  <label>Password <span class="hint">At least 12 characters. A short sentence works well.</span>
+    <input type="password" name="password" minlength="12" autocomplete="new-password" required autofocus></label>
+  <label>Repeat password <input type="password" name="password2" minlength="12" autocomplete="new-password" required></label>
+  <button class="primary" type="submit">Save and sign in</button>
+</form>
+{{end}}
+{{end}}

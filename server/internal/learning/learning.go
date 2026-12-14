@@ -191,3 +191,36 @@ func (s *Service) OpenCount(ctx context.Context) int {
 func New(st *store.Store, b *brain.Client, minFresh int, log *slog.Logger) *Service {
 	return &Service{W: st.W, R: st.R, Q: jobs.New(st), Brain: b, Log: log, Now: time.Now, MinFresh: minFresh, Rand: rand.IntN}
 }
+
+// FailedJob is a job that ran out of attempts, for the admin jobs panel.
+type FailedJob struct {
+	ID                   int64
+	Lane, Key, LastError string
+	Attempts             int
+	CreatedAt            string
+}
+
+// FailedJobs lists failed jobs, newest first.
+func (s *Service) FailedJobs(ctx context.Context) ([]FailedJob, error) {
+	rows, err := s.R.QueryContext(ctx, "SELECT id, lane, dedupe_key, coalesce(last_error,''), attempts, created_at FROM jobs WHERE state='failed' ORDER BY id DESC LIMIT 100")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FailedJob
+	for rows.Next() {
+		var j FailedJob
+		if err := rows.Scan(&j.ID, &j.Lane, &j.Key, &j.LastError, &j.Attempts, &j.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+// RetryJob gives a failed job a fresh set of attempts, unless the same work is already queued again.
+func (s *Service) RetryJob(ctx context.Context, id int64) error {
+	_, err := s.W.ExecContext(ctx, "UPDATE jobs SET state='queued', attempts=0, transient_retries=0, run_after=?, last_error=NULL "+
+		"WHERE id=? AND state='failed' AND NOT EXISTS (SELECT 1 FROM jobs j2 WHERE j2.dedupe_key=jobs.dedupe_key AND j2.state IN ('queued','running'))", s.ts(), id)
+	return err
+}
